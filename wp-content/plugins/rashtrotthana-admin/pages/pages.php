@@ -106,7 +106,7 @@ radm_portal_header( $titles[ $section ][0], $titles[ $section ][1] );
      ══════════════════════════════════════════════════════════════════════════ -->
 <?php
 $centers_query = new WP_Query( [
-    'post_type'      => 'rs_center',
+    'post_type'      => [ 'rs_center', 'center' ],
     'posts_per_page' => -1,
     'post_status'    => [ 'publish', 'draft' ],
     'orderby'        => 'title',
@@ -626,9 +626,12 @@ $event_query = new WP_Query( [
                         $date    = get_post_meta( $eid, '_ry_event_date', true ) ?: get_the_date( 'Y-m-d' );
                         $start   = get_post_meta( $eid, '_ry_start_time', true ) ?: '06:00';
                         $end     = get_post_meta( $eid, '_ry_end_time', true ) ?: '08:00';
-                        $venue   = get_post_meta( $eid, '_ry_venue', true ) ?: 'Rashtrotthana Central';
-                        $reg_open= get_post_meta( $eid, '_ry_registration_open', true );
-                        $content = get_the_content();
+                        $venue    = get_post_meta( $eid, '_ry_venue', true ) ?: 'Rashtrotthana Central';
+                        $reg_open = get_post_meta( $eid, '_ry_registration_open', true );
+                        $reg_cfg  = radm_get_event_registration_settings( $eid );
+                        $reg_type = $reg_cfg['registration_type'];
+                        $reg_link = $reg_cfg['registration_link'];
+                        $content  = get_the_content();
                         $img     = get_the_post_thumbnail_url( $eid, 'medium' ) ?: ( get_post_meta( $eid, '_ry_image_url', true ) ?: '' );
                         $att_id  = (int) get_post_thumbnail_id( $eid );
                         $status  = get_post_status( $eid );
@@ -679,6 +682,8 @@ $event_query = new WP_Query( [
                                         'end_time'          => $end,
                                         'venue'             => $venue,
                                         'registration_open' => ( $reg_open === '0' || $reg_open === 0 ) ? 0 : 1,
+                                        'registration_type' => $reg_type,
+                                        'registration_link' => $reg_link ?: '',
                                         'content'           => $content,
                                         'image_url'         => $img,
                                         'attachment_id'     => $att_id,
@@ -1062,7 +1067,10 @@ $inq_query = new WP_Query( [
                                 </svg>
                             </button>
                             <button type="button" class="radm-icon-btn radm-icon-btn--delete" title="Delete Inquiry"
-                                    onclick="radmPromptDelete(<?php echo esc_attr( $iid ); ?>, 'Inquiry from <?php echo esc_attr( addslashes( $name ) ); ?>', 'inquiry')">
+                                    data-id="<?php echo esc_attr( $iid ); ?>"
+                                    data-title="Inquiry from <?php echo esc_attr( $name ); ?>"
+                                    data-type="inquiry"
+                                    onclick="radmPromptDelete(this, '', 'inquiry', 0)">
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                     <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
                                 </svg>
@@ -1272,7 +1280,10 @@ $act_inq_query = new WP_Query( [
                                 </svg>
                             </button>
                             <button type="button" class="radm-icon-btn radm-icon-btn--delete" title="Delete Registration"
-                                    onclick="radmPromptDelete(<?php echo esc_attr( $aid ); ?>, 'Registration from <?php echo esc_attr( addslashes( $s_name ) ); ?>', 'inquiry')">
+                                    data-id="<?php echo esc_attr( $aid ); ?>"
+                                    data-title="Registration from <?php echo esc_attr( $s_name ); ?>"
+                                    data-type="inquiry"
+                                    onclick="radmPromptDelete(this, '', 'inquiry', 0)">
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                     <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
                                 </svg>
@@ -1762,6 +1773,32 @@ $act_inq_query = new WP_Query( [
                     </div>
                 </div>
 
+                <div class="radm-form-group">
+                    <label class="radm-label">Registration Type <span style="color:#ef4444;">*</span></label>
+                    <div class="radm-reg-type-grid" id="event-reg-type-grid">
+                        <label class="radm-reg-type-card">
+                            <input type="radio" name="registration_type" id="event-reg-type-internal" value="internal" checked onchange="radmSyncContentEventRegType()" />
+                            <div>
+                                <strong>Internal Registration</strong>
+                                <small>Website registration form</small>
+                            </div>
+                        </label>
+                        <label class="radm-reg-type-card">
+                            <input type="radio" name="registration_type" id="event-reg-type-external" value="external" onchange="radmSyncContentEventRegType()" />
+                            <div>
+                                <strong>External Registration</strong>
+                                <small>External URL (e.g. Google Forms)</small>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="radm-form-group" id="event-reg-link-wrap" style="display:none;">
+                    <label class="radm-label" for="event-reg-link">External Registration URL <span style="color:#ef4444;">*</span></label>
+                    <input type="url" id="event-reg-link" name="registration_link" class="radm-input" placeholder="https://docs.google.com/forms/... or external registration URL" />
+                    <span style="font-size:11.5px; color:var(--radm-text-muted); margin-top:4px; display:block;">Visitors clicking Register on the public website will be redirected to this URL in a new tab.</span>
+                </div>
+
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
                     <div class="radm-form-group">
                         <label class="radm-label" for="event-reg-open">Registrations Open?</label>
@@ -1960,8 +1997,14 @@ $act_inq_query = new WP_Query( [
      ══════════════════════════════════════════════════════════════════════════ -->
 <script>
 (function() {
-    var ajaxUrl = (window.RADMConfig && window.RADMConfig.ajaxUrl) || '/wp-admin/admin-ajax.php';
-    var nonce   = (window.RADMConfig && window.RADMConfig.nonce) || '';
+    var fallbackAjaxUrl = '<?php echo esc_js( admin_url( 'admin-ajax.php' ) ); ?>';
+    var fallbackNonce   = '<?php echo esc_js( wp_create_nonce( 'radm_nonce' ) ); ?>';
+    function getAjaxUrl() {
+        return (window.RADMConfig && window.RADMConfig.ajaxUrl) || fallbackAjaxUrl;
+    }
+    function getNonce() {
+        return (window.RADMConfig && window.RADMConfig.nonce) || fallbackNonce;
+    }
 
     // Search & Filter: Centers
     var cSearch = document.getElementById('radm-center-search');
@@ -2231,9 +2274,9 @@ $act_inq_query = new WP_Query( [
 
         var fd = new FormData(document.getElementById('radm-center-form'));
         fd.append('action', 'radm_save_content_center');
-        fd.append('nonce', nonce);
+        fd.append('nonce', getNonce());
 
-        fetch(ajaxUrl, { method: 'POST', body: fd })
+        fetch(getAjaxUrl(), { method: 'POST', body: fd })
             .then(function(r) { return r.json(); })
             .then(function(res) {
                 btn.disabled = false;
@@ -2461,9 +2504,9 @@ $act_inq_query = new WP_Query( [
 
         var fd = new FormData(document.getElementById('radm-activity-form'));
         fd.append('action', 'radm_save_activity');
-        fd.append('nonce', nonce);
+        fd.append('nonce', getNonce());
 
-        fetch(ajaxUrl, { method: 'POST', body: fd })
+        fetch(getAjaxUrl(), { method: 'POST', body: fd })
             .then(function(r) { return r.json(); })
             .then(function(res) {
                 btn.disabled = false;
@@ -2553,9 +2596,9 @@ $act_inq_query = new WP_Query( [
 
         var fd = new FormData(document.getElementById('radm-news-form'));
         fd.append('action', 'radm_save_post');
-        fd.append('nonce', nonce);
+        fd.append('nonce', getNonce());
 
-        fetch(ajaxUrl, { method: 'POST', body: fd })
+        fetch(getAjaxUrl(), { method: 'POST', body: fd })
             .then(function(r) { return r.json(); })
             .then(function(res) {
                 btn.disabled = false;
@@ -2593,10 +2636,10 @@ $act_inq_query = new WP_Query( [
 
         var fd = new FormData();
         fd.append('action', 'radm_toggle_activity_registration');
-        fd.append('nonce', nonce);
+        fd.append('nonce', getNonce());
         fd.append('post_id', actId);
 
-        fetch(ajaxUrl, { method: 'POST', body: fd })
+        fetch(getAjaxUrl(), { method: 'POST', body: fd })
             .then(function(r) { return r.json(); })
             .then(function(res) {
                 btn.disabled = false;
@@ -2635,12 +2678,33 @@ $act_inq_query = new WP_Query( [
         }
     };
 
+    window.radmSyncContentEventRegType = function() {
+        var extRadio = document.getElementById('event-reg-type-external');
+        var isExt = !!(extRadio && extRadio.checked);
+        var wrap = document.getElementById('event-reg-link-wrap');
+        var input = document.getElementById('event-reg-link');
+        if (wrap) wrap.style.display = isExt ? 'block' : 'none';
+        if (input) input.required = isExt;
+        var grid = document.getElementById('event-reg-type-grid');
+        if (grid) {
+            grid.querySelectorAll('.radm-reg-type-card').forEach(function(card) {
+                var r = card.querySelector('input[type="radio"]');
+                card.classList.toggle('is-selected', !!(r && r.checked));
+            });
+        }
+    };
+
     window.radmOpenEventModal = function() {
         document.getElementById('radm-event-form').reset();
         document.getElementById('event-id').value = '0';
         document.getElementById('event-attachment-id').value = '0';
         document.getElementById('event-old-attachment-id').value = '0';
         document.getElementById('event-image-url').value = '';
+        var intRadio = document.getElementById('event-reg-type-internal');
+        if (intRadio) intRadio.checked = true;
+        var regLinkEl = document.getElementById('event-reg-link');
+        if (regLinkEl) regLinkEl.value = '';
+        window.radmSyncContentEventRegType();
         var venueSel = document.getElementById('event-venue-select');
         if (venueSel) venueSel.selectedIndex = 0;
         var venueInput = document.getElementById('event-venue');
@@ -2713,6 +2777,15 @@ $act_inq_query = new WP_Query( [
 
         var regOpenEl = document.getElementById('event-reg-open');
         if (regOpenEl) regOpenEl.value = (data.registration_open === 0 || data.registration_open === '0') ? '0' : '1';
+        var regType = data.registration_type || (data.registration_link ? 'external' : 'internal');
+        var isExt = (regType === 'external');
+        var intRadio = document.getElementById('event-reg-type-internal');
+        var extRadio = document.getElementById('event-reg-type-external');
+        if (intRadio) intRadio.checked = !isExt;
+        if (extRadio) extRadio.checked = isExt;
+        var regLinkEl = document.getElementById('event-reg-link');
+        if (regLinkEl) regLinkEl.value = data.registration_link || '';
+        window.radmSyncContentEventRegType();
         var descEl = document.getElementById('event-desc');
         if (descEl) descEl.value = data.content || '';
         var imgUrlEl = document.getElementById('event-image-url');
@@ -2744,6 +2817,16 @@ $act_inq_query = new WP_Query( [
 
     window.radmSubmitEvent = function(e) {
         e.preventDefault();
+        var extRadio = document.getElementById('event-reg-type-external');
+        var isExt = !!(extRadio && extRadio.checked);
+        var regLinkEl = document.getElementById('event-reg-link');
+        var regLinkVal = regLinkEl ? regLinkEl.value.trim() : '';
+        if (isExt && (!regLinkVal || !/^https?:\/\/.+/i.test(regLinkVal))) {
+            alert('Please enter a valid external registration URL starting with http:// or https://.');
+            if (regLinkEl) regLinkEl.focus();
+            return;
+        }
+
         var btn = document.getElementById('event-save-btn');
         btn.disabled = true;
         btn.textContent = 'Saving…';
@@ -2752,10 +2835,13 @@ $act_inq_query = new WP_Query( [
         var newAtt = parseInt(document.getElementById('event-attachment-id').value, 10) || 0;
 
         var fd = new FormData(document.getElementById('radm-event-form'));
+        fd.set('registration_type', isExt ? 'external' : 'internal');
+        fd.set('registration_link', isExt ? regLinkVal : '');
+        fd.set('use_google_form', isExt ? '1' : '0');
         fd.append('action', 'radm_save_content_event');
-        fd.append('nonce', nonce);
+        fd.append('nonce', getNonce());
 
-        fetch(ajaxUrl, { method: 'POST', body: fd })
+        fetch(getAjaxUrl(), { method: 'POST', body: fd })
             .then(function(r) { return r.json(); })
             .then(function(res) {
                 btn.disabled = false;
@@ -2820,9 +2906,9 @@ $act_inq_query = new WP_Query( [
 
         var fd = new FormData(document.getElementById('radm-faq-form'));
         fd.append('action', 'radm_save_faq');
-        fd.append('nonce', nonce);
+        fd.append('nonce', getNonce());
 
-        fetch(ajaxUrl, { method: 'POST', body: fd })
+        fetch(getAjaxUrl(), { method: 'POST', body: fd })
             .then(function(r) { return r.json(); })
             .then(function(res) {
                 btn.disabled = false;
@@ -2897,12 +2983,15 @@ $act_inq_query = new WP_Query( [
     var activeDeleteId = 0;
     var activeDeleteType = '';
     var activeDeleteAttachmentId = 0;
+    var activeDeleteRowEl = null;
 
     window.radmPromptDelete = function(idOrEl, title, type, attachmentId) {
+        activeDeleteRowEl = null;
         if (idOrEl && idOrEl.nodeType) {
             activeDeleteId = parseInt(idOrEl.getAttribute('data-id'), 10) || 0;
             activeDeleteType = type || idOrEl.getAttribute('data-type') || 'item';
             activeDeleteAttachmentId = parseInt(idOrEl.getAttribute('data-att-id') || idOrEl.getAttribute('data-attachment-id'), 10) || 0;
+            activeDeleteRowEl = idOrEl.closest('tr');
             var t = idOrEl.getAttribute('data-title') || title || 'this item';
             var titleEl = document.getElementById('delete-target-title');
             if (titleEl) titleEl.textContent = t;
@@ -2929,34 +3018,46 @@ $act_inq_query = new WP_Query( [
         var actionName = (activeDeleteType === 'center') ? 'radm_delete_content_center' : ('radm_delete_' + activeDeleteType);
         var fd = new FormData();
         fd.append('action', actionName);
-        fd.append('nonce', nonce);
+        fd.append('nonce', getNonce());
         fd.append('post_id', activeDeleteId);
         fd.append('event_id', activeDeleteId);
 
-        fetch(ajaxUrl, { method: 'POST', body: fd })
-            .then(function(r) { return r.json(); })
+        fetch(getAjaxUrl(), { method: 'POST', body: fd })
+            .then(function(r) {
+                return r.json().catch(function() {
+                    return { success: false, data: { message: 'Invalid server response (' + r.status + ').' } };
+                });
+            })
             .then(function(res) {
-                btn.disabled = false;
-                btn.textContent = 'Yes, Delete';
+                if (btn) {
+                    btn.disabled = false;
+                    btn.textContent = 'Yes, Delete';
+                }
                 radmCloseModals();
                 if (res.success) {
-                    var row = document.getElementById(activeDeleteType + '-row-' + activeDeleteId);
+                    var row = activeDeleteRowEl
+                        || document.getElementById(activeDeleteType + '-row-' + activeDeleteId)
+                        || document.getElementById('news-row-' + activeDeleteId)
+                        || document.getElementById('inq-row-' + activeDeleteId)
+                        || document.getElementById('actinq-row-' + activeDeleteId);
                     if (row) row.remove();
 
                     if (deletedAttId > 0 && typeof window.radmCheckAndPromptOrphan === 'function') {
                         window.radmCheckAndPromptOrphan(deletedAttId, 0, function() {
-                            alert(res.data.message || 'Item removed successfully.');
+                            alert((res.data && res.data.message) || 'Item removed successfully.');
                         });
                     } else {
-                        alert(res.data.message || 'Item removed successfully.');
+                        alert((res.data && res.data.message) || 'Item removed successfully.');
                     }
                 } else {
-                    alert(res.data.message || 'Error removing item.');
+                    alert((res.data && res.data.message) || 'Error removing item.');
                 }
             })
             .catch(function() {
-                btn.disabled = false;
-                btn.textContent = 'Yes, Delete';
+                if (btn) {
+                    btn.disabled = false;
+                    btn.textContent = 'Yes, Delete';
+                }
                 radmCloseModals();
                 alert('Network error while deleting item.');
             });

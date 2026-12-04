@@ -8,12 +8,40 @@
 
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
-// ── Helper: verify nonce + capability ────────────────────────────────────────
-function radm_ajax_auth(): void {
+// ── Helper: verify nonce + module permission ─────────────────────────────────
+function radm_ajax_auth( $required_modules = '' ): void {
     if ( ! check_ajax_referer( 'radm_nonce', 'nonce', false ) ) {
         wp_send_json_error( [ 'message' => 'Security check failed.' ], 403 );
     }
-    if ( ! current_user_can( 'manage_options' ) && ! current_user_can( 'manage_ry_registrations' ) && ! current_user_can( 'upload_files' ) ) {
+    if ( ! is_user_logged_in() ) {
+        wp_send_json_error( [ 'message' => 'Authentication required.' ], 401 );
+    }
+    if ( current_user_can( 'manage_options' ) ) {
+        return;
+    }
+
+    if ( ! empty( $required_modules ) ) {
+        $modules = is_array( $required_modules ) ? $required_modules : [ $required_modules ];
+        $allowed = false;
+        foreach ( $modules as $mod ) {
+            if ( $mod === 'roles' ) {
+                // Only Super Admin can manage Roles & Responsibilities
+                continue;
+            }
+            if ( radm_user_can_access_module( $mod ) ) {
+                $allowed = true;
+                break;
+            }
+        }
+        if ( ! $allowed ) {
+            wp_send_json_error( [ 'message' => 'Insufficient permissions for this module.' ], 403 );
+        }
+        return;
+    }
+
+    // Shared portal utilities (e.g. media picker / upload): require any authorized portal module
+    $perms = radm_get_user_module_permissions();
+    if ( empty( $perms['modules'] ) ) {
         wp_send_json_error( [ 'message' => 'Insufficient permissions.' ], 403 );
     }
 }
@@ -23,25 +51,60 @@ function radm_ajax_auth(): void {
 // ─────────────────────────────────────────────────────────────────────────────
 add_action( 'wp_ajax_radm_get_dashboard_stats', 'radm_ajax_get_dashboard_stats' );
 function radm_ajax_get_dashboard_stats(): void {
-    radm_ajax_auth();
+    radm_ajax_auth( 'dashboard' );
     global $wpdb;
 
     $table = $wpdb->prefix . 'ry_registrations';
+    $ans   = $wpdb->prefix . 'ry_registration_answers';
+    $allowed_centers = radm_get_user_allowed_centers();
 
-    // Total registrations (all time, non-cancelled)
-    $total = (int) $wpdb->get_var(
-        "SELECT COUNT(*) FROM {$table} WHERE status NOT IN ('cancelled','rejected')"
-    );
+    if ( $allowed_centers === null ) {
+        // Total registrations (all time, non-cancelled)
+        $total = (int) $wpdb->get_var(
+            "SELECT COUNT(*) FROM {$table} WHERE status NOT IN ('cancelled','rejected')"
+        );
+
+        // Registrations submitted today
+        $today = current_time( 'Y-m-d' );
+        $today_count = (int) $wpdb->get_var( $wpdb->prepare(
+            "SELECT COUNT(*) FROM {$table} WHERE DATE(submitted_at) = %s AND status NOT IN ('cancelled','rejected')",
+            $today
+        ) );
+    } elseif ( empty( $allowed_centers ) ) {
+        $total       = 0;
+        $today_count = 0;
+    } else {
+        $likes = [];
+        $params = [];
+        foreach ( $allowed_centers as $ac ) {
+            $likes[]  = 'a.field_value LIKE %s';
+            $params[] = '%' . $wpdb->esc_like( $ac ) . '%';
+        }
+        $like_sql = '(' . implode( ' OR ', $likes ) . ')';
+
+        $total = (int) $wpdb->get_var( $wpdb->prepare(
+            "SELECT COUNT(DISTINCT r.id) FROM {$table} r
+             INNER JOIN {$ans} a ON a.registration_id = r.id
+             WHERE r.status NOT IN ('cancelled','rejected')
+               AND a.field_key IN ('branch','center','location')
+               AND {$like_sql}",
+            $params
+        ) );
+
+        $today = current_time( 'Y-m-d' );
+        $today_params = array_merge( [ $today ], $params );
+        $today_count = (int) $wpdb->get_var( $wpdb->prepare(
+            "SELECT COUNT(DISTINCT r.id) FROM {$table} r
+             INNER JOIN {$ans} a ON a.registration_id = r.id
+             WHERE DATE(r.submitted_at) = %s AND r.status NOT IN ('cancelled','rejected')
+               AND a.field_key IN ('branch','center','location')
+               AND {$like_sql}",
+            $today_params
+        ) );
+    }
 
     // Active events (published CPT 'event')
     $active_events = (int) wp_count_posts( 'event' )->publish;
-
-    // Registrations submitted today
-    $today = current_time( 'Y-m-d' );
-    $today_count = (int) $wpdb->get_var( $wpdb->prepare(
-        "SELECT COUNT(*) FROM {$table} WHERE DATE(submitted_at) = %s AND status NOT IN ('cancelled','rejected')",
-        $today
-    ) );
 
     wp_send_json_success( [
         'total_registrations'  => $total,
@@ -55,7 +118,7 @@ function radm_ajax_get_dashboard_stats(): void {
 // ─────────────────────────────────────────────────────────────────────────────
 add_action( 'wp_ajax_radm_get_events', 'radm_ajax_get_events' );
 function radm_ajax_get_events(): void {
-    radm_ajax_auth();
+    radm_ajax_auth( [ 'dashboard', 'registrations', 'pages' ] );
     global $wpdb;
 
     $limit   = absint( $_POST['limit'] ?? 100 );
@@ -121,23 +184,31 @@ function radm_ajax_get_events(): void {
 // ─────────────────────────────────────────────────────────────────────────────
 add_action( 'wp_ajax_radm_create_event', 'radm_ajax_create_event' );
 function radm_ajax_create_event(): void {
-    radm_ajax_auth();
+    radm_ajax_auth( [ 'registrations', 'pages' ] );
 
-    $name             = sanitize_text_field( $_POST['event_name'] ?? '' );
-    $description      = sanitize_textarea_field( $_POST['event_description'] ?? '' );
-    $event_date       = sanitize_text_field( $_POST['event_date'] ?? '' );
-    $start_time       = sanitize_text_field( $_POST['start_time'] ?? '' );
-    $end_time         = sanitize_text_field( $_POST['end_time'] ?? '' );
-    $reg_last_date    = sanitize_text_field( $_POST['reg_last_date'] ?? '' );
-    $reg_open         = ! empty( $_POST['registration_open'] ) ? 1 : 0;
-    $google_form_url  = esc_url_raw( $_POST['google_form_url'] ?? '' );
-    $use_google_form  = ! empty( $_POST['use_google_form'] ) ? 1 : 0;
-    $centers          = isset( $_POST['centers'] ) && is_array( $_POST['centers'] )
+    $name              = sanitize_text_field( $_POST['event_name'] ?? '' );
+    $description       = sanitize_textarea_field( $_POST['event_description'] ?? '' );
+    $event_date        = sanitize_text_field( $_POST['event_date'] ?? '' );
+    $start_time        = sanitize_text_field( $_POST['start_time'] ?? '' );
+    $end_time          = sanitize_text_field( $_POST['end_time'] ?? '' );
+    $reg_last_date     = sanitize_text_field( $_POST['reg_last_date'] ?? '' );
+    $reg_open          = ! empty( $_POST['registration_open'] ) ? 1 : 0;
+    $centers           = isset( $_POST['centers'] ) && is_array( $_POST['centers'] )
                             ? array_map( 'sanitize_text_field', $_POST['centers'] )
                             : [];
 
     if ( ! $name || ! $event_date ) {
         wp_send_json_error( [ 'message' => 'Event name and date are required.' ], 400 );
+    }
+
+    // Pre-validate External Registration URL before inserting post.
+    $req_reg_type = isset( $_POST['registration_type'] ) ? sanitize_key( (string) $_POST['registration_type'] ) : '';
+    $req_reg_link = trim( (string) ( $_POST['registration_link'] ?? ( $_POST['google_form_url'] ?? '' ) ) );
+    if ( $req_reg_type === 'external' ) {
+        $checked_url = radm_validate_external_registration_url( $req_reg_link );
+        if ( is_wp_error( $checked_url ) ) {
+            wp_send_json_error( [ 'message' => $checked_url->get_error_message() ], 400 );
+        }
     }
 
     $post_id = wp_insert_post( [
@@ -152,19 +223,18 @@ function radm_ajax_create_event(): void {
         wp_send_json_error( [ 'message' => $post_id->get_error_message() ], 500 );
     }
 
-    update_post_meta( $post_id, '_ry_event_date',       $event_date );
-    update_post_meta( $post_id, '_ry_start_time',       $start_time );
-    update_post_meta( $post_id, '_ry_end_time',         $end_time );
-    update_post_meta( $post_id, '_ry_reg_last_date',    $reg_last_date );
+    update_post_meta( $post_id, '_ry_event_date',        $event_date );
+    update_post_meta( $post_id, '_ry_start_time',        $start_time );
+    update_post_meta( $post_id, '_ry_end_time',          $end_time );
+    update_post_meta( $post_id, '_ry_reg_last_date',     $reg_last_date );
     update_post_meta( $post_id, '_ry_registration_open', $reg_open );
-    update_post_meta( $post_id, '_ry_event_centers',       $centers );
-    
-    // Save Google Form settings
-    update_post_meta( $post_id, '_ry_use_google_form',   $use_google_form );
-    update_post_meta( $post_id, '_ry_google_form_url',   $google_form_url );
-    
-    // Mark this event as requiring registration (used by Registration_Manager)
-    update_post_meta( $post_id, '_ry_requires_registration', 1 );
+    update_post_meta( $post_id, '_ry_event_centers',     $centers );
+
+    $reg_cfg = radm_save_event_registration_meta( $post_id, $_POST );
+    if ( is_wp_error( $reg_cfg ) ) {
+        wp_delete_post( $post_id, true );
+        wp_send_json_error( [ 'message' => $reg_cfg->get_error_message() ], 400 );
+    }
 
     // Handle image upload
     if ( ! empty( $_FILES['event_image']['name'] ) ) {
@@ -178,8 +248,10 @@ function radm_ajax_create_event(): void {
     }
 
     wp_send_json_success( [
-        'message'  => 'Event created successfully.',
-        'event_id' => $post_id,
+        'message'           => 'Event created successfully.',
+        'event_id'          => $post_id,
+        'registration_type' => $reg_cfg['registration_type'],
+        'registration_link' => $reg_cfg['registration_link'],
     ] );
 }
 
@@ -188,7 +260,7 @@ function radm_ajax_create_event(): void {
 // ─────────────────────────────────────────────────────────────────────────────
 add_action( 'wp_ajax_radm_update_event', 'radm_ajax_update_event' );
 function radm_ajax_update_event(): void {
-    radm_ajax_auth();
+    radm_ajax_auth( [ 'registrations', 'pages' ] );
 
     $post_id    = absint( $_POST['event_id'] ?? 0 );
     $name       = sanitize_text_field( $_POST['event_name'] ?? '' );
@@ -200,7 +272,7 @@ function radm_ajax_update_event(): void {
     }
 
     $post = get_post( $post_id );
-    if ( ! $post || $post->post_type !== 'event' ) {
+    if ( ! $post || ! in_array( $post->post_type, [ 'event', 'rs_event' ], true ) ) {
         wp_send_json_error( [ 'message' => 'Event not found.' ], 404 );
     }
 
@@ -224,11 +296,13 @@ function radm_ajax_update_event(): void {
     if ( isset( $_POST['reg_last_date'] ) ) {
         update_post_meta( $post_id, '_ry_reg_last_date', sanitize_text_field( $_POST['reg_last_date'] ) );
     }
-    if ( isset( $_POST['use_google_form'] ) ) {
-        update_post_meta( $post_id, '_ry_use_google_form', sanitize_text_field( $_POST['use_google_form'] ) ? 1 : 0 );
-    }
-    if ( isset( $_POST['google_form_url'] ) ) {
-        update_post_meta( $post_id, '_ry_google_form_url', esc_url_raw( $_POST['google_form_url'] ) );
+    if ( isset( $_POST['registration_type'] ) || isset( $_POST['registration_link'] ) || isset( $_POST['google_form_url'] ) || isset( $_POST['use_google_form'] ) ) {
+        $reg_cfg = radm_save_event_registration_meta( $post_id, $_POST );
+        if ( is_wp_error( $reg_cfg ) ) {
+            wp_send_json_error( [ 'message' => $reg_cfg->get_error_message() ], 400 );
+        }
+    } else {
+        $reg_cfg = radm_get_event_registration_settings( $post_id );
     }
 
     // Re-derive status for the response
@@ -237,11 +311,13 @@ function radm_ajax_update_event(): void {
     $is_open       = $reg_open && ( ! $reg_last_date || $now <= $reg_last_date );
 
     wp_send_json_success( [
-        'message'    => 'Event updated.',
-        'event_id'   => $post_id,
-        'new_name'   => $name,
-        'new_date'   => $event_date ? date( 'd M Y', strtotime( $event_date ) ) : '',
-        'new_status' => $is_open ? 'open' : 'closed',
+        'message'           => 'Event updated.',
+        'event_id'          => $post_id,
+        'new_name'          => $name,
+        'new_date'          => $event_date ? date( 'd M Y', strtotime( $event_date ) ) : '',
+        'new_status'        => $is_open ? 'open' : 'closed',
+        'registration_type' => $reg_cfg['registration_type'],
+        'registration_link' => $reg_cfg['registration_link'],
     ] );
 }
 
@@ -250,7 +326,7 @@ function radm_ajax_update_event(): void {
 // ─────────────────────────────────────────────────────────────────────────────
 add_action( 'wp_ajax_radm_delete_event', 'radm_ajax_delete_event' );
 function radm_ajax_delete_event(): void {
-    radm_ajax_auth();
+    radm_ajax_auth( [ 'registrations', 'pages' ] );
 
     $post_id = absint( $_POST['event_id'] ?? ( $_POST['post_id'] ?? 0 ) );
     if ( ! $post_id ) {
@@ -258,7 +334,7 @@ function radm_ajax_delete_event(): void {
     }
 
     $post = get_post( $post_id );
-    if ( ! $post || $post->post_type !== 'event' ) {
+    if ( ! $post || ! in_array( $post->post_type, [ 'event', 'rs_event' ], true ) ) {
         wp_send_json_error( [ 'message' => 'Event not found.' ], 404 );
     }
 
@@ -273,7 +349,7 @@ function radm_ajax_delete_event(): void {
 // ─────────────────────────────────────────────────────────────────────────────
 add_action( 'wp_ajax_radm_get_participants', 'radm_ajax_get_participants' );
 function radm_ajax_get_participants(): void {
-    radm_ajax_auth();
+    radm_ajax_auth( 'registrations' );
     global $wpdb;
 
     $event_id = absint( $_POST['event_id'] ?? 0 );
@@ -285,14 +361,16 @@ function radm_ajax_get_participants(): void {
     $rows  = $wpdb->get_results( $wpdb->prepare(
         "SELECT id, name, phone, email, status, submitted_at
          FROM {$table}
-         WHERE event_id = %d
-         ORDER BY submitted_at ASC",
+         WHERE event_id = %d AND status NOT IN ('cancelled','rejected')
+         ORDER BY submitted_at DESC, id DESC",
         $event_id
     ), ARRAY_A );
 
-    // Resolve branch from registration answers if available
-    $answers_table = $wpdb->prefix . 'ry_registration_answers';
-    foreach ( $rows as &$row ) {
+    // Resolve branch from registration answers if available & apply center scope
+    $answers_table   = $wpdb->prefix . 'ry_registration_answers';
+    $allowed_centers = radm_get_user_allowed_centers();
+    $filtered_rows   = [];
+    foreach ( $rows as $row ) {
         $branch = $wpdb->get_var( $wpdb->prepare(
             "SELECT field_value FROM {$answers_table}
              WHERE registration_id = %d AND field_key IN ('branch','center','location')
@@ -300,10 +378,13 @@ function radm_ajax_get_participants(): void {
             $row['id']
         ) );
         $row['branch'] = $branch ?: '—';
+        if ( $allowed_centers !== null && ! radm_user_can_access_center( $row['branch'] ) ) {
+            continue;
+        }
+        $filtered_rows[] = $row;
     }
-    unset( $row );
 
-    wp_send_json_success( [ 'participants' => $rows ] );
+    wp_send_json_success( [ 'participants' => $filtered_rows ] );
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -311,7 +392,7 @@ function radm_ajax_get_participants(): void {
 // ─────────────────────────────────────────────────────────────────────────────
 add_action( 'wp_ajax_radm_add_participant', 'radm_ajax_add_participant' );
 function radm_ajax_add_participant(): void {
-    radm_ajax_auth();
+    radm_ajax_auth( 'registrations' );
     global $wpdb;
 
     $event_id = absint( $_POST['event_id'] ?? 0 );
@@ -322,6 +403,9 @@ function radm_ajax_add_participant(): void {
 
     if ( ! $event_id || ! $name || ! $phone ) {
         wp_send_json_error( [ 'message' => 'Event ID, name and phone are required.' ], 400 );
+    }
+    if ( ! radm_user_can_access_center( $branch ) ) {
+        wp_send_json_error( [ 'message' => 'You are not permitted to add participants for this center.' ], 403 );
     }
 
     $table  = $wpdb->prefix . 'ry_registrations';
@@ -368,7 +452,7 @@ function radm_ajax_add_participant(): void {
 // ─────────────────────────────────────────────────────────────────────────────
 add_action( 'wp_ajax_radm_update_participant', 'radm_ajax_update_participant' );
 function radm_ajax_update_participant(): void {
-    radm_ajax_auth();
+    radm_ajax_auth( 'registrations' );
     global $wpdb;
 
     $reg_id = absint( $_POST['reg_id'] ?? 0 );
@@ -379,6 +463,9 @@ function radm_ajax_update_participant(): void {
 
     if ( ! $reg_id || ! $name || ! $phone ) {
         wp_send_json_error( [ 'message' => 'Registration ID, name and phone are required.' ], 400 );
+    }
+    if ( ! radm_user_can_access_center( $branch ) ) {
+        wp_send_json_error( [ 'message' => 'You are not permitted to assign participants to this center.' ], 403 );
     }
 
     $table = $wpdb->prefix . 'ry_registrations';
@@ -419,7 +506,7 @@ function radm_ajax_update_participant(): void {
 // ─────────────────────────────────────────────────────────────────────────────
 add_action( 'wp_ajax_radm_delete_participant', 'radm_ajax_delete_participant' );
 function radm_ajax_delete_participant(): void {
-    radm_ajax_auth();
+    radm_ajax_auth( 'registrations' );
     global $wpdb;
 
     $reg_id = absint( $_POST['reg_id'] ?? 0 );
@@ -428,6 +515,16 @@ function radm_ajax_delete_participant(): void {
     }
 
     $table = $wpdb->prefix . 'ry_registrations';
+    $answers_table = $wpdb->prefix . 'ry_registration_answers';
+    if ( radm_get_user_allowed_centers() !== null ) {
+        $p_branch = (string) $wpdb->get_var( $wpdb->prepare(
+            "SELECT field_value FROM {$answers_table} WHERE registration_id = %d AND field_key IN ('branch','center','location') LIMIT 1",
+            $reg_id
+        ) );
+        if ( ! radm_user_can_access_center( $p_branch ) ) {
+            wp_send_json_error( [ 'message' => 'You are not permitted to remove participants from this center.' ], 403 );
+        }
+    }
 
     // Soft-delete: set status to 'cancelled'
     $updated = $wpdb->update(
@@ -451,7 +548,9 @@ function radm_ajax_delete_participant(): void {
 add_action( 'wp_ajax_radm_export_csv', 'radm_ajax_export_csv' );
 function radm_ajax_export_csv(): void {
     if ( ! check_ajax_referer( 'radm_nonce', 'nonce', false ) ) { wp_die( 'Security check failed.', 403 ); }
-    if ( ! current_user_can( 'manage_options' ) ) { wp_die( 'Insufficient permissions.', 403 ); }
+    if ( ! is_user_logged_in() || ( ! current_user_can( 'manage_options' ) && ! radm_user_can_access_module( 'registrations' ) ) ) {
+        wp_die( 'Insufficient permissions.', 403 );
+    }
 
     global $wpdb;
 
@@ -462,7 +561,7 @@ function radm_ajax_export_csv(): void {
     if ( $event_id ) {
         $rows = $wpdb->get_results( $wpdb->prepare(
             "SELECT r.id, r.name, r.phone, r.email, r.status, r.submitted_at,
-                    MAX(CASE WHEN a.field_key = 'branch' THEN a.field_value END) AS branch
+                    MAX(CASE WHEN a.field_key IN ('branch','center','location') THEN a.field_value END) AS branch
              FROM {$table} r
              LEFT JOIN {$at} a ON a.registration_id = r.id
              WHERE r.event_id = %d AND r.status NOT IN ('cancelled','rejected')
@@ -475,7 +574,7 @@ function radm_ajax_export_csv(): void {
         $rows = $wpdb->get_results(
             "SELECT r.id, r.name, r.phone, r.email, r.status, r.submitted_at,
                     r.event_id,
-                    MAX(CASE WHEN a.field_key = 'branch' THEN a.field_value END) AS branch
+                    MAX(CASE WHEN a.field_key IN ('branch','center','location') THEN a.field_value END) AS branch
              FROM {$table} r
              LEFT JOIN {$at} a ON a.registration_id = r.id
              WHERE r.status NOT IN ('cancelled','rejected')
@@ -485,6 +584,13 @@ function radm_ajax_export_csv(): void {
             ARRAY_A
         );
         $filename = 'all-registrations.csv';
+    }
+
+    $allowed_centers = radm_get_user_allowed_centers();
+    if ( $allowed_centers !== null ) {
+        $rows = array_values( array_filter( $rows, function( $r ) {
+            return radm_user_can_access_center( (string) ( $r['branch'] ?? '' ) );
+        } ) );
     }
 
     // Output CSV
@@ -542,7 +648,7 @@ require_once __DIR__ . '/class-form-groups-db.php';
  */
 add_action( 'wp_ajax_radm_get_form_groups', 'radm_ajax_get_form_groups' );
 function radm_ajax_get_form_groups(): void {
-    radm_ajax_auth();
+    radm_ajax_auth( 'form-groups' );
 
     $search   = sanitize_text_field( $_POST['search'] ?? '' );
     $status   = sanitize_key( $_POST['status'] ?? '' );
@@ -564,7 +670,7 @@ function radm_ajax_get_form_groups(): void {
  */
 add_action( 'wp_ajax_radm_get_form_group', 'radm_ajax_get_form_group' );
 function radm_ajax_get_form_group(): void {
-    radm_ajax_auth();
+    radm_ajax_auth( 'form-groups' );
 
     $id = absint( $_POST['id'] ?? 0 );
     if ( ! $id ) {
@@ -584,7 +690,7 @@ function radm_ajax_get_form_group(): void {
  */
 add_action( 'wp_ajax_radm_save_form_group', 'radm_ajax_save_form_group' );
 function radm_ajax_save_form_group(): void {
-    radm_ajax_auth();
+    radm_ajax_auth( 'form-groups' );
 
     $id          = absint( $_POST['id'] ?? 0 );
     $name        = sanitize_text_field( $_POST['name'] ?? '' );
@@ -630,7 +736,7 @@ function radm_ajax_save_form_group(): void {
  */
 add_action( 'wp_ajax_radm_delete_form_group', 'radm_ajax_delete_form_group' );
 function radm_ajax_delete_form_group(): void {
-    radm_ajax_auth();
+    radm_ajax_auth( 'form-groups' );
 
     $id = absint( $_POST['id'] ?? 0 );
     if ( ! $id ) {
@@ -650,7 +756,7 @@ function radm_ajax_delete_form_group(): void {
  */
 add_action( 'wp_ajax_radm_toggle_form_group_status', 'radm_ajax_toggle_form_group_status' );
 function radm_ajax_toggle_form_group_status(): void {
-    radm_ajax_auth();
+    radm_ajax_auth( 'form-groups' );
 
     $id = absint( $_POST['id'] ?? 0 );
     if ( ! $id ) {
@@ -698,507 +804,560 @@ function ry_ajax_get_public_form_group(): void {
 }
 
 /**
- * 1. GET GALLERY ITEMS LIST (with filters, search, pagination, tabs)
+ * Resolve all photos belonging to an event gallery (rs_gallery_album).
+ * Merges _rs_album_photos, direct child image attachments, and legacy linked ry_gallery posts
+ * so no existing photos are lost.
  */
-add_action( 'wp_ajax_radm_get_gallery_items', 'radm_ajax_get_gallery_items' );
-function radm_ajax_get_gallery_items(): void {
-    radm_ajax_auth();
+function radm_resolve_album_photos( int $album_id ): array {
+    $photos_raw = get_post_meta( $album_id, '_rs_album_photos', true );
+    $photo_ids  = [];
+    if ( is_string( $photos_raw ) && ! empty( $photos_raw ) ) {
+        if ( $photos_raw[0] === '[' ) {
+            $photo_ids = json_decode( $photos_raw, true ) ?: [];
+        } else {
+            $photo_ids = array_filter( array_map( 'intval', explode( ',', $photos_raw ) ) );
+        }
+    } elseif ( is_array( $photos_raw ) ) {
+        $photo_ids = $photos_raw;
+    }
+    $photo_ids = array_values( array_unique( array_filter( array_map( 'intval', $photo_ids ) ) ) );
 
-    $type      = sanitize_key( $_POST['type'] ?? 'all' );
-    $category  = sanitize_text_field( $_POST['category'] ?? '' );
-    $event_id  = absint( $_POST['event_id'] ?? 0 );
-    $album_id  = absint( $_POST['album_id'] ?? 0 );
-    $status    = sanitize_key( $_POST['status'] ?? '' );
-    $search    = sanitize_text_field( $_POST['search'] ?? '' );
-    $sort      = sanitize_key( $_POST['sort'] ?? 'latest' );
-    $page      = max( 1, absint( $_POST['page'] ?? 1 ) );
-    $per_page  = max( 1, absint( $_POST['per_page'] ?? 8 ) );
+    $attached = get_posts( [
+        'post_type'      => 'attachment',
+        'post_mime_type' => 'image',
+        'post_parent'    => $album_id,
+        'posts_per_page' => 200,
+        'fields'         => 'ids',
+        'orderby'        => 'menu_order ID',
+        'order'          => 'ASC',
+    ] );
+    foreach ( $attached as $att_pid ) {
+        $att_pid = (int) $att_pid;
+        if ( $att_pid > 0 && ! in_array( $att_pid, $photo_ids, true ) ) {
+            $photo_ids[] = $att_pid;
+        }
+    }
 
-    $meta_query = [];
-    if ( in_array( $type, [ 'image', 'video' ], true ) ) {
-        $meta_query[] = [
-            'key'     => '_ry_gallery_type',
-            'value'   => $type,
-            'compare' => '=',
+    $photos    = [];
+    $seen_att  = [];
+    $seen_urls = [];
+
+    foreach ( $photo_ids as $pid ) {
+        $full_url  = wp_get_attachment_image_url( $pid, 'large' ) ?: wp_get_attachment_url( $pid );
+        $thumb_url = wp_get_attachment_image_url( $pid, 'medium' ) ?: $full_url;
+        if ( ! $full_url ) {
+            continue;
+        }
+        $seen_att[ $pid ]       = true;
+        $seen_urls[ $full_url ] = true;
+        $photos[] = [
+            'key'           => 'att:' . $pid,
+            'attachment_id' => $pid,
+            'ry_gallery_id' => 0,
+            'url'           => $full_url,
+            'thumb'         => $thumb_url,
+            'title'         => get_the_title( $pid ) ?: 'Gallery Photo',
         ];
     }
-    if ( ! empty( $category ) ) {
-        $meta_query[] = [
-            'key'     => '_ry_gallery_category',
-            'value'   => $category,
-            'compare' => '=',
-        ];
-    }
-    if ( $event_id > 0 ) {
-        $meta_query[] = [
-            'key'     => '_ry_gallery_event_id',
-            'value'   => $event_id,
-            'compare' => '=',
-        ];
-    }
-    if ( $album_id > 0 ) {
-        $meta_query[] = [
+
+    // Preserve any legacy ry_gallery image items linked to this album
+    $linked_items = get_posts( [
+        'post_type'      => 'ry_gallery',
+        'post_status'    => [ 'publish', 'draft', 'pending', 'private' ],
+        'posts_per_page' => 200,
+        'meta_query'     => [
             'relation' => 'OR',
-            [
-                'key'     => '_ry_gallery_album_id',
-                'value'   => $album_id,
-                'compare' => '=',
-            ],
-            [
-                'key'     => '_ry_gallery_album_ids',
-                'value'   => (string) $album_id,
-                'compare' => 'LIKE',
-            ],
+            [ 'key' => '_ry_gallery_album_id', 'value' => $album_id, 'compare' => '=' ],
+            [ 'key' => '_ry_gallery_album_ids', 'value' => '"' . $album_id . '"', 'compare' => 'LIKE' ],
+            [ 'key' => '_ry_gallery_album_ids', 'value' => '[' . $album_id . ',', 'compare' => 'LIKE' ],
+            [ 'key' => '_ry_gallery_album_ids', 'value' => ',' . $album_id . ',', 'compare' => 'LIKE' ],
+            [ 'key' => '_ry_gallery_album_ids', 'value' => ',' . $album_id . ']', 'compare' => 'LIKE' ],
+            [ 'key' => '_ry_gallery_album_ids', 'value' => '[' . $album_id . ']', 'compare' => '=' ],
+        ],
+    ] );
+
+    foreach ( $linked_items as $li ) {
+        if ( get_post_meta( $li->ID, '_ry_gallery_type', true ) === 'video' ) {
+            continue;
+        }
+        $att_id   = (int) get_post_thumbnail_id( $li->ID );
+        $full_url = $att_id ? ( wp_get_attachment_image_url( $att_id, 'large' ) ?: wp_get_attachment_url( $att_id ) ) : '';
+        $thumb    = $att_id ? ( wp_get_attachment_image_url( $att_id, 'medium' ) ?: $full_url ) : '';
+        if ( ! $full_url ) {
+            $full_url = (string) get_post_meta( $li->ID, '_ry_gallery_image_url', true );
+            $thumb    = $full_url;
+        }
+        if ( ! $full_url ) {
+            continue;
+        }
+        if ( ( $att_id > 0 && isset( $seen_att[ $att_id ] ) ) || isset( $seen_urls[ $full_url ] ) ) {
+            continue;
+        }
+        if ( $att_id > 0 ) {
+            $seen_att[ $att_id ] = true;
+        }
+        $seen_urls[ $full_url ] = true;
+        $photos[] = [
+            'key'           => $att_id > 0 ? 'att:' . $att_id : 'ry:' . $li->ID,
+            'attachment_id' => $att_id,
+            'ry_gallery_id' => (int) $li->ID,
+            'url'           => $full_url,
+            'thumb'         => $thumb ?: $full_url,
+            'title'         => $li->post_title ?: 'Gallery Photo',
         ];
     }
 
-    $post_status = [ 'publish', 'draft' ];
-    if ( $status === 'publish' ) {
-        $post_status = [ 'publish' ];
-    } elseif ( $status === 'draft' ) {
-        $post_status = [ 'draft' ];
+    return $photos;
+}
+
+/**
+ * Format an event gallery (rs_gallery_album) payload for Admin Portal UI.
+ */
+function radm_format_event_gallery_payload( \WP_Post $post ): array {
+    $raw_date = trim( (string) get_post_meta( $post->ID, '_rs_album_date', true ) );
+    if ( ! $raw_date ) {
+        $raw_date = get_the_date( 'Y-m-d', $post->ID );
+    }
+    $ts = strtotime( $raw_date );
+    $date_iso = $ts ? date( 'Y-m-d', $ts ) : '';
+    $date_fmt = $ts ? date( 'M j, Y', $ts ) : $raw_date;
+
+    $photos   = radm_resolve_album_photos( (int) $post->ID );
+    $cover_id = (int) get_post_thumbnail_id( $post->ID );
+    $cover_url = $cover_id ? ( wp_get_attachment_image_url( $cover_id, 'large' ) ?: wp_get_attachment_url( $cover_id ) ) : '';
+    if ( ! $cover_url && ! empty( $photos ) ) {
+        $cover_id  = (int) ( $photos[0]['attachment_id'] ?? 0 );
+        $cover_url = $photos[0]['url'];
+    }
+    if ( ! $cover_url ) {
+        $cover_url = 'https://images.unsplash.com/photo-1506126613408-eca07ce68773?auto=format&fit=crop&w=900&q=80';
     }
 
-    $query_args = [
-        'post_type'      => 'ry_gallery',
-        'post_status'    => $post_status,
-        'posts_per_page' => -1, // Fetch all to filter & count accurately
-        's'              => $search,
+    return [
+        'id'                  => (int) $post->ID,
+        'event_name'          => html_entity_decode( $post->post_title, ENT_QUOTES, 'UTF-8' ),
+        'date_raw'            => $date_iso,
+        'date_text'           => $raw_date,
+        'date_fmt'            => $date_fmt,
+        'sort_ts'             => $ts ?: strtotime( $post->post_date ),
+        'status'              => $post->post_status,
+        'is_published'        => $post->post_status === 'publish',
+        'cover_attachment_id' => $cover_id,
+        'cover_url'           => $cover_url,
+        'photo_count'         => count( $photos ),
+        'photos'              => $photos,
     ];
+}
 
-    if ( ! empty( $meta_query ) ) {
-        $query_args['meta_query'] = $meta_query;
-    }
+/**
+ * 1. GET EVENT GALLERIES LIST
+ */
+add_action( 'wp_ajax_radm_get_event_galleries', 'radm_ajax_get_event_galleries' );
+function radm_ajax_get_event_galleries(): void {
+    radm_ajax_auth( 'gallery' );
 
-    if ( $sort === 'oldest' ) {
-        $query_args['orderby'] = 'meta_value';
-        $query_args['meta_key'] = '_ry_gallery_date';
-        $query_args['order']   = 'ASC';
-    } elseif ( $sort === 'title_asc' ) {
-        $query_args['orderby'] = 'title';
-        $query_args['order']   = 'ASC';
-    } elseif ( $sort === 'title_desc' ) {
-        $query_args['orderby'] = 'title';
-        $query_args['order']   = 'DESC';
-    } else {
-        $query_args['orderby'] = 'meta_value';
-        $query_args['meta_key'] = '_ry_gallery_date';
-        $query_args['order']   = 'DESC';
-    }
+    $status = sanitize_key( $_POST['status'] ?? 'all' );
+    $search = strtolower( trim( sanitize_text_field( $_POST['search'] ?? '' ) ) );
 
-    $all_posts = get_posts( $query_args );
-
-    // Count totals across all types for tab numbers
-    $total_all   = 0;
-    $total_image = 0;
-    $total_video = 0;
-
-    $base_posts = get_posts( [
-        'post_type'      => 'ry_gallery',
+    $all_albums = get_posts( [
+        'post_type'      => 'rs_gallery_album',
         'post_status'    => [ 'publish', 'draft' ],
         'posts_per_page' => -1,
+        'orderby'        => 'date',
+        'order'          => 'DESC',
     ] );
-    foreach ( $base_posts as $bp ) {
-        $t = get_post_meta( $bp->ID, '_ry_gallery_type', true ) ?: 'image';
-        $total_all++;
-        if ( $t === 'video' ) {
-            $total_video++;
+
+    $counts = [
+        'all'     => 0,
+        'publish' => 0,
+        'draft'   => 0,
+    ];
+
+    $galleries = [];
+    foreach ( $all_albums as $album ) {
+        $counts['all']++;
+        if ( $album->post_status === 'publish' ) {
+            $counts['publish']++;
         } else {
-            $total_image++;
+            $counts['draft']++;
         }
+
+        if ( in_array( $status, [ 'publish', 'draft' ], true ) && $album->post_status !== $status ) {
+            continue;
+        }
+
+        $payload = radm_format_event_gallery_payload( $album );
+
+        if ( $search !== '' ) {
+            $haystack = strtolower( $payload['event_name'] . ' ' . $payload['date_fmt'] . ' ' . $payload['date_raw'] );
+            if ( strpos( $haystack, $search ) === false ) {
+                continue;
+            }
+        }
+
+        $galleries[] = $payload;
     }
 
-    $total_filtered = count( $all_posts );
-    $offset         = ( $page - 1 ) * $per_page;
-    $paged_posts    = array_slice( $all_posts, $offset, $per_page );
-
-    $items = [];
-    foreach ( $paged_posts as $post ) {
-        $g_type     = get_post_meta( $post->ID, '_ry_gallery_type', true ) ?: 'image';
-        $image_url  = get_post_meta( $post->ID, '_ry_gallery_image_url', true ) ?: '';
-        $video_url  = get_post_meta( $post->ID, '_ry_gallery_video_url', true ) ?: '';
-        $duration   = get_post_meta( $post->ID, '_ry_gallery_video_duration', true ) ?: '';
-        $g_cat      = get_post_meta( $post->ID, '_ry_gallery_category', true ) ?: 'General';
-        $g_event_id = (int) get_post_meta( $post->ID, '_ry_gallery_event_id', true );
-        $g_date_raw = get_post_meta( $post->ID, '_ry_gallery_date', true ) ?: get_the_date( 'Y-m-d', $post->ID );
-        $g_date_fmt = $g_date_raw ? date( 'd M Y', strtotime( $g_date_raw ) ) : date( 'd M Y', strtotime( $post->post_date ) );
-
-        $event_name = '';
-        if ( $g_event_id > 0 ) {
-            $ev_post = get_post( $g_event_id );
-            if ( $ev_post ) {
-                $event_name = $ev_post->post_title;
-            }
-        }
-
-        $g_album_id = (int) get_post_meta( $post->ID, '_ry_gallery_album_id', true );
-        $album_name = '';
-        if ( $g_album_id > 0 ) {
-            $alb_post = get_post( $g_album_id );
-            if ( $alb_post ) {
-                $album_name = $alb_post->post_title;
-            }
-        }
-
-        // Subtitle tag
-        $sub_tag = '';
-        if ( ! empty( $album_name ) ) {
-            $sub_tag = 'Album: ' . $album_name;
-        } elseif ( ! empty( $event_name ) ) {
-            $sub_tag = 'Event: ' . $event_name;
-        } elseif ( ! empty( $g_cat ) ) {
-            $sub_tag = 'Category: ' . $g_cat;
-        }
-
-        // Auto fallback image
-        if ( empty( $image_url ) ) {
-            if ( has_post_thumbnail( $post->ID ) ) {
-                $image_url = get_the_post_thumbnail_url( $post->ID, 'large' );
-            } else {
-                $image_url = 'https://images.unsplash.com/photo-1506126613408-eca07ce68773?auto=format&fit=crop&w=900&q=80';
-            }
-        }
-
-        $meta_aids = get_post_meta( $post->ID, '_ry_gallery_album_ids', true );
-        $item_album_ids = [];
-        if ( ! empty( $meta_aids ) ) {
-            $item_album_ids = is_array( $meta_aids ) ? $meta_aids : ( json_decode( $meta_aids, true ) ?: [] );
-        }
-        if ( $g_album_id > 0 && ! in_array( $g_album_id, $item_album_ids, true ) ) {
-            array_unshift( $item_album_ids, $g_album_id );
-        }
-
-        $meta_cids = get_post_meta( $post->ID, '_ry_gallery_center_ids', true );
-        $item_center_ids = [];
-        if ( ! empty( $meta_cids ) ) {
-            $item_center_ids = is_array( $meta_cids ) ? $meta_cids : ( json_decode( $meta_cids, true ) ?: [] );
-        }
-
-        $items[] = [
-            'id'             => $post->ID,
-            'title'          => $post->post_title,
-            'description'    => $post->post_content,
-            'type'           => $g_type,
-            'image_url'      => $image_url,
-            'video_url'      => $video_url,
-            'video_duration' => $duration,
-            'category'       => $g_cat,
-            'event_id'       => $g_event_id,
-            'event_name'     => $event_name,
-            'album_id'       => $g_album_id,
-            'album_ids'      => $item_album_ids,
-            'center_ids'     => $item_center_ids,
-            'album_name'     => $album_name,
-            'sub_tag'        => $sub_tag,
-            'date_raw'       => $g_date_raw,
-            'date_fmt'       => $g_date_fmt,
-            'status'         => $post->post_status, // 'publish' or 'draft'
-            'is_published'   => $post->post_status === 'publish',
-        ];
-    }
+    usort( $galleries, function ( $a, $b ) {
+        return (int) ( $b['sort_ts'] ?? 0 ) <=> (int) ( $a['sort_ts'] ?? 0 );
+    } );
 
     wp_send_json_success( [
-        'items'          => $items,
-        'total'          => $total_filtered,
-        'page'           => $page,
-        'per_page'       => $per_page,
-        'total_pages'    => ceil( $total_filtered / $per_page ),
-        'counts'         => [
-            'all'   => $total_all,
-            'image' => $total_image,
-            'video' => $total_video,
-        ],
+        'galleries' => $galleries,
+        'total'     => count( $galleries ),
+        'counts'    => $counts,
     ] );
 }
 
 /**
- * 2. SAVE (CREATE / UPDATE) GALLERY ITEM
+ * 2. SAVE (CREATE / UPDATE) EVENT GALLERY WITH MULTIPLE PHOTO UPLOADS
  */
-add_action( 'wp_ajax_radm_save_gallery_item', 'radm_ajax_save_gallery_item' );
-function radm_ajax_save_gallery_item(): void {
-    radm_ajax_auth();
+add_action( 'wp_ajax_radm_save_event_gallery', 'radm_ajax_save_event_gallery' );
+function radm_ajax_save_event_gallery(): void {
+    radm_ajax_auth( 'gallery' );
 
-    $media_id   = absint( $_POST['media_id'] ?? 0 );
-    $title      = sanitize_text_field( $_POST['title'] ?? '' );
-    $media_type = sanitize_key( $_POST['media_type'] ?? 'image' );
-    $image_url  = esc_url_raw( $_POST['image_url'] ?? '' );
-    $video_url  = esc_url_raw( $_POST['video_url'] ?? '' );
-    $video_dur  = sanitize_text_field( $_POST['video_duration'] ?? '' );
-    $video_post = esc_url_raw( $_POST['video_poster'] ?? '' );
-    $category   = sanitize_text_field( $_POST['category'] ?? 'General' );
-    $event_id   = absint( $_POST['event_id'] ?? 0 );
-    $media_date = sanitize_text_field( $_POST['media_date'] ?? current_time( 'Y-m-d' ) );
-    $status     = sanitize_key( $_POST['status'] ?? 'publish' );
-    $desc       = sanitize_textarea_field( $_POST['description'] ?? '' );
+    $gallery_id   = absint( $_POST['gallery_id'] ?? 0 );
+    $event_name   = sanitize_text_field( wp_unslash( $_POST['event_name'] ?? '' ) );
+    $event_date   = sanitize_text_field( wp_unslash( $_POST['event_date'] ?? '' ) );
+    $status       = sanitize_key( $_POST['status'] ?? 'publish' );
+    $cover_att_id = absint( $_POST['cover_attachment_id'] ?? 0 );
+    $cover_new_ix = isset( $_POST['cover_new_index'] ) && $_POST['cover_new_index'] !== '' ? intval( $_POST['cover_new_index'] ) : -1;
 
     if ( ! in_array( $status, [ 'publish', 'draft' ], true ) ) {
         $status = 'publish';
     }
-
-    if ( empty( $title ) ) {
-        wp_send_json_error( [ 'message' => 'Media title is required.' ], 400 );
+    if ( empty( $event_name ) ) {
+        wp_send_json_error( [ 'message' => 'Event Name is required.' ], 400 );
+    }
+    if ( empty( $event_date ) ) {
+        wp_send_json_error( [ 'message' => 'Event Date is required.' ], 400 );
+    }
+    if ( $gallery_id > 0 && get_post_type( $gallery_id ) !== 'rs_gallery_album' ) {
+        wp_send_json_error( [ 'message' => 'Gallery not found.' ], 404 );
     }
 
-    $uploaded_attachment_id = 0;
-    // Handle Direct File Upload if present
-    if ( ! empty( $_FILES['image_file'] ) && ! empty( $_FILES['image_file']['name'] ) ) {
+    $post_data = [
+        'post_title'  => $event_name,
+        'post_type'   => 'rs_gallery_album',
+        'post_status' => $status,
+    ];
+
+    if ( $gallery_id > 0 ) {
+        $post_data['ID'] = $gallery_id;
+        $saved_id = wp_update_post( $post_data, true );
+    } else {
+        $post_data['post_author'] = get_current_user_id();
+        $saved_id = wp_insert_post( $post_data, true );
+    }
+
+    if ( is_wp_error( $saved_id ) || ! $saved_id ) {
+        wp_send_json_error( [ 'message' => is_wp_error( $saved_id ) ? $saved_id->get_error_message() : 'Failed to save gallery.' ], 500 );
+    }
+    $saved_id = (int) $saved_id;
+
+    // Collect retained attachment IDs & legacy ry_gallery IDs
+    $kept_att_raw = $_POST['kept_attachment_ids'] ?? null;
+    $photo_ids    = [];
+    if ( $gallery_id > 0 ) {
+        if ( $kept_att_raw !== null ) {
+            $decoded = is_array( $kept_att_raw ) ? $kept_att_raw : ( json_decode( stripslashes( (string) $kept_att_raw ), true ) ?: [] );
+            $photo_ids = array_values( array_unique( array_filter( array_map( 'intval', (array) $decoded ) ) ) );
+        } else {
+            foreach ( radm_resolve_album_photos( $saved_id ) as $existing_p ) {
+                if ( ! empty( $existing_p['attachment_id'] ) ) {
+                    $photo_ids[] = (int) $existing_p['attachment_id'];
+                }
+            }
+        }
+    }
+
+    // Add newly selected Media Library attachment IDs
+    $lib_raw = $_POST['library_attachment_ids'] ?? '[]';
+    $lib_ids = is_array( $lib_raw ) ? $lib_raw : ( json_decode( stripslashes( (string) $lib_raw ), true ) ?: [] );
+    foreach ( (array) $lib_ids as $lid ) {
+        $lid = absint( $lid );
+        if ( $lid > 0 && ! in_array( $lid, $photo_ids, true ) ) {
+            $photo_ids[] = $lid;
+        }
+    }
+
+    // Handle multiple uploaded photo files ($_FILES['photos'] or single $_FILES['photo'])
+    $new_uploaded_ids = [];
+    if ( ! empty( $_FILES['photos'] ) && ! empty( $_FILES['photos']['name'] ) ) {
         require_once ABSPATH . 'wp-admin/includes/image.php';
         require_once ABSPATH . 'wp-admin/includes/file.php';
         require_once ABSPATH . 'wp-admin/includes/media.php';
 
-        $attachment_id = media_handle_upload( 'image_file', 0 );
-        if ( is_wp_error( $attachment_id ) ) {
-            wp_send_json_error( [ 'message' => 'Upload failed: ' . $attachment_id->get_error_message() ], 400 );
-        }
-        $image_url              = wp_get_attachment_url( $attachment_id );
-        $uploaded_attachment_id = $attachment_id;
-    }
+        $names     = (array) $_FILES['photos']['name'];
+        $types     = (array) $_FILES['photos']['type'];
+        $tmp_names = (array) $_FILES['photos']['tmp_name'];
+        $errors    = (array) $_FILES['photos']['error'];
+        $sizes     = (array) $_FILES['photos']['size'];
 
-    // Auto-detect YouTube thumbnail if video thumbnail is blank
-    if ( $media_type === 'video' ) {
-        if ( ! empty( $video_post ) ) {
-            $image_url = $video_post;
-        } elseif ( empty( $image_url ) && ! empty( $video_url ) ) {
-            if ( preg_match( '/(?:youtube\.com\/(?:watch\?v=|embed\/)|youtu\.be\/)([a-zA-Z0-9_-]+)/', $video_url, $m ) ) {
-                $image_url = 'https://img.youtube.com/vi/' . $m[1] . '/hqdefault.jpg';
+        foreach ( $names as $idx => $fname ) {
+            if ( empty( $fname ) || empty( $tmp_names[ $idx ] ) ) {
+                continue;
+            }
+            $_FILES['_radm_single_photo'] = [
+                'name'     => $fname,
+                'type'     => $types[ $idx ] ?? '',
+                'tmp_name' => $tmp_names[ $idx ],
+                'error'    => $errors[ $idx ] ?? 0,
+                'size'     => $sizes[ $idx ] ?? 0,
+            ];
+            $att_id = media_handle_upload( '_radm_single_photo', $saved_id );
+            if ( ! is_wp_error( $att_id ) && $att_id > 0 ) {
+                $att_id = (int) $att_id;
+                $new_uploaded_ids[] = $att_id;
+                if ( ! in_array( $att_id, $photo_ids, true ) ) {
+                    $photo_ids[] = $att_id;
+                }
             }
         }
+        unset( $_FILES['_radm_single_photo'] );
     }
 
-    // Default fallback image if still empty
-    if ( empty( $image_url ) ) {
-        $image_url = 'https://images.unsplash.com/photo-1506126613408-eca07ce68773?auto=format&fit=crop&w=900&q=80';
-    }
-
-    $album_ids = [];
-    if ( ! empty( $_POST['album_ids'] ) ) {
-        if ( is_array( $_POST['album_ids'] ) ) {
-            $album_ids = array_filter( array_map( 'absint', $_POST['album_ids'] ) );
-        } else {
-            $album_ids = array_filter( array_map( 'absint', explode( ',', (string) $_POST['album_ids'] ) ) );
-        }
-    }
-    $single_album_id = absint( $_POST['album_id'] ?? 0 );
-    if ( $single_album_id > 0 && ! in_array( $single_album_id, $album_ids, true ) ) {
-        $album_ids[] = $single_album_id;
-    }
-
-    $new_album  = sanitize_text_field( $_POST['new_album_title'] ?? '' );
-
-    // If new album title provided, create rs_gallery_album post
-    if ( ! empty( $new_album ) ) {
-        $new_alb_id = wp_insert_post( [
-            'post_title'   => $new_album,
-            'post_type'    => 'rs_gallery_album',
-            'post_status'  => 'publish',
-            'post_author'  => get_current_user_id(),
+    // Detach removed direct child attachments so deleted items do not reappear
+    if ( $gallery_id > 0 ) {
+        $direct_children = get_posts( [
+            'post_type'      => 'attachment',
+            'post_mime_type' => 'image',
+            'post_parent'    => $saved_id,
+            'posts_per_page' => -1,
+            'fields'         => 'ids',
         ] );
-        if ( ! is_wp_error( $new_alb_id ) && $new_alb_id > 0 ) {
-            update_post_meta( $new_alb_id, '_rs_album_date', $media_date );
-            update_post_meta( $new_alb_id, '_rs_album_category', $category );
-            update_post_meta( $new_alb_id, '_rs_album_venue', 'Rashtrotthana Central' );
-            if ( ! in_array( $new_alb_id, $album_ids, true ) ) {
-                $album_ids[] = $new_alb_id;
+        foreach ( $direct_children as $dc_id ) {
+            if ( ! in_array( (int) $dc_id, $photo_ids, true ) ) {
+                wp_update_post( [ 'ID' => (int) $dc_id, 'post_parent' => 0 ] );
             }
         }
-    }
 
-    $primary_album_id = ! empty( $album_ids ) ? $album_ids[0] : 0;
-
-    // Centers tagging
-    $center_ids = [];
-    if ( ! empty( $_POST['center_ids'] ) ) {
-        if ( is_array( $_POST['center_ids'] ) ) {
-            $center_ids = array_filter( array_map( 'absint', $_POST['center_ids'] ) );
-        } else {
-            $center_ids = array_filter( array_map( 'absint', explode( ',', (string) $_POST['center_ids'] ) ) );
-        }
-    }
-
-    $post_data = [
-        'post_title'   => $title,
-        'post_content' => $desc,
-        'post_type'    => 'ry_gallery',
-        'post_status'  => $status,
-    ];
-
-    if ( $media_id > 0 ) {
-        $post_data['ID'] = $media_id;
-        $updated_id = wp_update_post( $post_data, true );
-        if ( is_wp_error( $updated_id ) ) {
-            wp_send_json_error( [ 'message' => $updated_id->get_error_message() ], 500 );
-        }
-        $post_id = $media_id;
-    } else {
-        $post_data['post_author'] = get_current_user_id();
-        $post_id = wp_insert_post( $post_data, true );
-        if ( is_wp_error( $post_id ) ) {
-            wp_send_json_error( [ 'message' => $post_id->get_error_message() ], 500 );
-        }
-    }
-
-    // Update Post Meta
-    update_post_meta( $post_id, '_ry_gallery_type', $media_type );
-    update_post_meta( $post_id, '_ry_gallery_image_url', $image_url );
-    update_post_meta( $post_id, '_ry_gallery_video_url', $video_url );
-    update_post_meta( $post_id, '_ry_gallery_video_duration', $video_dur );
-    update_post_meta( $post_id, '_ry_gallery_category', $category );
-    update_post_meta( $post_id, '_ry_gallery_event_id', $event_id );
-    update_post_meta( $post_id, '_ry_gallery_album_id', $primary_album_id );
-    update_post_meta( $post_id, '_ry_gallery_album_ids', wp_json_encode( array_values( $album_ids ) ) );
-    update_post_meta( $post_id, '_ry_gallery_center_ids', wp_json_encode( array_values( $center_ids ) ) );
-    update_post_meta( $post_id, '_ry_gallery_date', $media_date );
-
-    if ( $uploaded_attachment_id > 0 ) {
-        set_post_thumbnail( $post_id, $uploaded_attachment_id );
-        wp_update_post( [
-            'ID'          => $uploaded_attachment_id,
-            'post_parent' => $post_id,
-        ] );
-    }
-
-    $photo_att_id = $uploaded_attachment_id > 0 ? $uploaded_attachment_id : get_post_thumbnail_id( $post_id );
-
-    // If linked to rs_gallery_albums, register this item inside each album's photos or videos meta
-    if ( ! empty( $album_ids ) ) {
-        foreach ( $album_ids as $alb_id ) {
-            if ( $media_type === 'image' && $photo_att_id > 0 ) {
-                $photos_raw = get_post_meta( $alb_id, '_rs_album_photos', true );
-                $photo_ids = [];
-                if ( is_string( $photos_raw ) && ! empty( $photos_raw ) ) {
-                    if ( $photos_raw[0] === '[' ) {
-                        $photo_ids = json_decode( $photos_raw, true ) ?: [];
+        // Handle removed legacy ry_gallery links
+        if ( isset( $_POST['kept_ry_ids'] ) ) {
+            $kept_ry_raw = $_POST['kept_ry_ids'];
+            $kept_ry_ids = array_map( 'intval', (array) ( is_array( $kept_ry_raw ) ? $kept_ry_raw : ( json_decode( stripslashes( (string) $kept_ry_raw ), true ) ?: [] ) ) );
+            $linked_ry = get_posts( [
+                'post_type'      => 'ry_gallery',
+                'post_status'    => [ 'publish', 'draft', 'pending', 'private' ],
+                'posts_per_page' => -1,
+                'meta_query'     => [
+                    'relation' => 'OR',
+                    [ 'key' => '_ry_gallery_album_id', 'value' => $saved_id, 'compare' => '=' ],
+                    [ 'key' => '_ry_gallery_album_ids', 'value' => '"' . $saved_id . '"', 'compare' => 'LIKE' ],
+                    [ 'key' => '_ry_gallery_album_ids', 'value' => '[' . $saved_id . ',', 'compare' => 'LIKE' ],
+                    [ 'key' => '_ry_gallery_album_ids', 'value' => ',' . $saved_id . ',', 'compare' => 'LIKE' ],
+                    [ 'key' => '_ry_gallery_album_ids', 'value' => ',' . $saved_id . ']', 'compare' => 'LIKE' ],
+                    [ 'key' => '_ry_gallery_album_ids', 'value' => '[' . $saved_id . ']', 'compare' => '=' ],
+                ],
+            ] );
+            foreach ( $linked_ry as $lry ) {
+                if ( ! in_array( (int) $lry->ID, $kept_ry_ids, true ) ) {
+                    $ry_att = (int) get_post_thumbnail_id( $lry->ID );
+                    if ( $ry_att > 0 && in_array( $ry_att, $photo_ids, true ) ) {
+                        continue;
+                    }
+                    $raw_aids = get_post_meta( $lry->ID, '_ry_gallery_album_ids', true );
+                    $aids = array_map( 'intval', (array) ( is_array( $raw_aids ) ? $raw_aids : ( json_decode( (string) $raw_aids, true ) ?: [] ) ) );
+                    $primary = (int) get_post_meta( $lry->ID, '_ry_gallery_album_id', true );
+                    if ( $primary > 0 && ! in_array( $primary, $aids, true ) ) {
+                        $aids[] = $primary;
+                    }
+                    $rem = array_values( array_diff( array_unique( array_filter( $aids ) ), [ $saved_id ] ) );
+                    if ( empty( $rem ) ) {
+                        wp_delete_post( $lry->ID, true );
                     } else {
-                        $photo_ids = array_filter( array_map( 'intval', explode( ',', $photos_raw ) ) );
+                        update_post_meta( $lry->ID, '_ry_gallery_album_id', $rem[0] );
+                        update_post_meta( $lry->ID, '_ry_gallery_album_ids', wp_json_encode( $rem ) );
                     }
-                } elseif ( is_array( $photos_raw ) ) {
-                    $photo_ids = $photos_raw;
-                }
-                if ( ! in_array( $photo_att_id, $photo_ids, true ) ) {
-                    $photo_ids[] = $photo_att_id;
-                    update_post_meta( $alb_id, '_rs_album_photos', wp_json_encode( array_values( $photo_ids ) ) );
-                }
-            } elseif ( $media_type === 'video' && ! empty( $video_url ) ) {
-                $videos_raw = get_post_meta( $alb_id, '_rs_album_videos', true );
-                $videos = [];
-                if ( is_string( $videos_raw ) && ! empty( $videos_raw ) ) {
-                    $videos = json_decode( $videos_raw, true ) ?: [];
-                } elseif ( is_array( $videos_raw ) ) {
-                    $videos = $videos_raw;
-                }
-                $exists = false;
-                foreach ( $videos as $v ) {
-                    if ( ( isset( $v['url'] ) && $v['url'] === $video_url ) || ( isset( $v['embed_url'] ) && $v['embed_url'] === $video_url ) ) {
-                        $exists = true;
-                        break;
-                    }
-                }
-                if ( ! $exists ) {
-                    $videos[] = [
-                        'title'    => $title,
-                        'duration' => $video_dur ?: '02:30',
-                        'url'      => $video_url,
-                    ];
-                    update_post_meta( $alb_id, '_rs_album_videos', wp_json_encode( $videos ) );
                 }
             }
         }
     }
 
-    if ( ! empty( $category ) ) {
-        wp_set_object_terms( $post_id, $category, 'gallery_category', false );
+    $photo_ids = array_values( array_unique( array_filter( array_map( 'intval', $photo_ids ) ) ) );
+
+    // Save Event Name & Date + Photos meta (no categories, no description)
+    update_post_meta( $saved_id, '_rs_album_date', $event_date );
+    update_post_meta( $saved_id, '_rs_album_photos', wp_json_encode( $photo_ids ) );
+
+    // Resolve chosen cover photo (existing ID or newly uploaded index)
+    if ( $cover_new_ix >= 0 && isset( $new_uploaded_ids[ $cover_new_ix ] ) ) {
+        $cover_att_id = (int) $new_uploaded_ids[ $cover_new_ix ];
+    }
+    if ( $cover_att_id > 0 && in_array( $cover_att_id, $photo_ids, true ) ) {
+        set_post_thumbnail( $saved_id, $cover_att_id );
+    } elseif ( ! empty( $photo_ids ) ) {
+        set_post_thumbnail( $saved_id, $photo_ids[0] );
+    } else {
+        delete_post_thumbnail( $saved_id );
     }
 
+    $saved_post = get_post( $saved_id );
+    $payload    = $saved_post ? radm_format_event_gallery_payload( $saved_post ) : [ 'id' => $saved_id ];
+
     wp_send_json_success( [
-        'id'        => $post_id,
-        'image_url' => $image_url,
-        'title'     => $title,
-        'album_id'  => $album_id,
-        'message'   => $media_id > 0 ? 'Gallery item updated successfully.' : 'Photo/video uploaded to gallery successfully.',
+        'gallery' => $payload,
+        'message' => $gallery_id > 0 ? 'Gallery updated successfully.' : 'Gallery created and published successfully!',
     ] );
 }
 
 /**
- * Quick create rs_gallery_album endpoint
+ * 3. DELETE INDIVIDUAL PHOTO FROM AN EVENT GALLERY
  */
-add_action( 'wp_ajax_radm_create_gallery_album', 'radm_ajax_create_gallery_album' );
-function radm_ajax_create_gallery_album(): void {
-    radm_ajax_auth();
-    $title    = sanitize_text_field( $_POST['title'] ?? '' );
-    $category = sanitize_text_field( $_POST['category'] ?? 'Special Event' );
-    $venue    = sanitize_text_field( $_POST['venue'] ?? 'Rashtrotthana Central' );
-    $date     = sanitize_text_field( $_POST['date'] ?? current_time( 'F j, Y' ) );
+add_action( 'wp_ajax_radm_delete_gallery_photo', 'radm_ajax_delete_gallery_photo' );
+function radm_ajax_delete_gallery_photo(): void {
+    radm_ajax_auth( 'gallery' );
 
-    if ( empty( $title ) ) {
-        wp_send_json_error( [ 'message' => 'Album title is required.' ], 400 );
+    $gallery_id    = absint( $_POST['gallery_id'] ?? 0 );
+    $attachment_id = absint( $_POST['attachment_id'] ?? 0 );
+    $ry_gallery_id = absint( $_POST['ry_gallery_id'] ?? 0 );
+
+    if ( ! $gallery_id || get_post_type( $gallery_id ) !== 'rs_gallery_album' ) {
+        wp_send_json_error( [ 'message' => 'Invalid gallery ID.' ], 400 );
+    }
+    if ( ! $attachment_id && ! $ry_gallery_id ) {
+        wp_send_json_error( [ 'message' => 'Invalid photo identifier.' ], 400 );
     }
 
-    $album_id = wp_insert_post( [
-        'post_title'   => $title,
-        'post_type'    => 'rs_gallery_album',
-        'post_status'  => 'publish',
-        'post_author'  => get_current_user_id(),
-    ], true );
+    if ( $attachment_id > 0 ) {
+        $photos_raw = get_post_meta( $gallery_id, '_rs_album_photos', true );
+        $photo_ids  = [];
+        if ( is_string( $photos_raw ) && ! empty( $photos_raw ) ) {
+            $photo_ids = ( $photos_raw[0] === '[' )
+                ? ( json_decode( $photos_raw, true ) ?: [] )
+                : array_filter( array_map( 'intval', explode( ',', $photos_raw ) ) );
+        } elseif ( is_array( $photos_raw ) ) {
+            $photo_ids = $photos_raw;
+        }
+        $photo_ids = array_values( array_diff( array_map( 'intval', $photo_ids ), [ $attachment_id ] ) );
+        update_post_meta( $gallery_id, '_rs_album_photos', wp_json_encode( $photo_ids ) );
 
-    if ( is_wp_error( $album_id ) ) {
-        wp_send_json_error( [ 'message' => $album_id->get_error_message() ], 500 );
+        if ( (int) wp_get_post_parent_id( $attachment_id ) === $gallery_id ) {
+            wp_update_post( [ 'ID' => $attachment_id, 'post_parent' => 0 ] );
+        }
     }
 
-    update_post_meta( $album_id, '_rs_album_date', $date );
-    update_post_meta( $album_id, '_rs_album_category', $category );
-    update_post_meta( $album_id, '_rs_album_venue', $venue );
+    // Also unlink any legacy ry_gallery post referencing this photo in this album
+    if ( $ry_gallery_id > 0 && get_post_type( $ry_gallery_id ) === 'ry_gallery' ) {
+        $raw_aids  = get_post_meta( $ry_gallery_id, '_ry_gallery_album_ids', true );
+        $aids      = array_map( 'intval', (array) ( is_array( $raw_aids ) ? $raw_aids : ( json_decode( (string) $raw_aids, true ) ?: [] ) ) );
+        $primary   = (int) get_post_meta( $ry_gallery_id, '_ry_gallery_album_id', true );
+        if ( $primary > 0 && ! in_array( $primary, $aids, true ) ) {
+            $aids[] = $primary;
+        }
+        $rem = array_values( array_diff( array_unique( array_filter( $aids ) ), [ $gallery_id ] ) );
+        if ( empty( $rem ) ) {
+            wp_delete_post( $ry_gallery_id, true );
+        } else {
+            update_post_meta( $ry_gallery_id, '_ry_gallery_album_id', $rem[0] );
+            update_post_meta( $ry_gallery_id, '_ry_gallery_album_ids', wp_json_encode( $rem ) );
+        }
+    }
 
+    // Reassign cover if deleted photo was cover
+    $remaining_photos = radm_resolve_album_photos( $gallery_id );
+    $cur_cover        = (int) get_post_thumbnail_id( $gallery_id );
+    if ( $attachment_id > 0 && $cur_cover === $attachment_id ) {
+        if ( ! empty( $remaining_photos ) && ! empty( $remaining_photos[0]['attachment_id'] ) ) {
+            set_post_thumbnail( $gallery_id, (int) $remaining_photos[0]['attachment_id'] );
+        } else {
+            delete_post_thumbnail( $gallery_id );
+        }
+    }
+
+    $gallery_post = get_post( $gallery_id );
     wp_send_json_success( [
-        'album_id' => $album_id,
-        'title'    => $title,
-        'message'  => 'Album created successfully!',
+        'gallery' => $gallery_post ? radm_format_event_gallery_payload( $gallery_post ) : null,
+        'message' => 'Photo removed from gallery.',
     ] );
 }
 
 /**
- * 3. DELETE GALLERY ITEM
+ * 3b. DELETE ENTIRE EVENT GALLERY (with linked sole-album items cleanup)
  */
-add_action( 'wp_ajax_radm_delete_gallery_item', 'radm_ajax_delete_gallery_item' );
-function radm_ajax_delete_gallery_item(): void {
-    radm_ajax_auth();
+add_action( 'wp_ajax_radm_delete_gallery_album', 'radm_ajax_delete_gallery_album' );
+function radm_ajax_delete_gallery_album(): void {
+    radm_ajax_auth( 'gallery' );
 
-    $media_id = absint( $_POST['media_id'] ?? 0 );
-    if ( ! $media_id ) {
-        wp_send_json_error( [ 'message' => 'Invalid media ID.' ], 400 );
+    $album_id = absint( $_POST['album_id'] ?? 0 );
+    if ( ! $album_id || get_post_type( $album_id ) !== 'rs_gallery_album' ) {
+        wp_send_json_error( [ 'message' => 'Invalid gallery ID.' ], 400 );
     }
 
-    $deleted = wp_delete_post( $media_id, true );
+    $linked_items = get_posts( [
+        'post_type'      => 'ry_gallery',
+        'post_status'    => [ 'publish', 'draft', 'pending', 'private' ],
+        'posts_per_page' => -1,
+        'meta_query'     => [
+            'relation' => 'OR',
+            [ 'key' => '_ry_gallery_album_id', 'value' => $album_id, 'compare' => '=' ],
+            [ 'key' => '_ry_gallery_album_ids', 'value' => '"' . $album_id . '"', 'compare' => 'LIKE' ],
+            [ 'key' => '_ry_gallery_album_ids', 'value' => '[' . $album_id . ',', 'compare' => 'LIKE' ],
+            [ 'key' => '_ry_gallery_album_ids', 'value' => ',' . $album_id . ',', 'compare' => 'LIKE' ],
+            [ 'key' => '_ry_gallery_album_ids', 'value' => ',' . $album_id . ']', 'compare' => 'LIKE' ],
+            [ 'key' => '_ry_gallery_album_ids', 'value' => '[' . $album_id . ']', 'compare' => '=' ],
+        ],
+    ] );
+
+    $removed_items = 0;
+    foreach ( $linked_items as $item ) {
+        $raw_aids = get_post_meta( $item->ID, '_ry_gallery_album_ids', true );
+        $aids     = [];
+        if ( ! empty( $raw_aids ) ) {
+            $decoded = is_array( $raw_aids ) ? $raw_aids : ( json_decode( (string) $raw_aids, true ) ?: [] );
+            $aids    = array_map( 'intval', (array) $decoded );
+        }
+        $primary = (int) get_post_meta( $item->ID, '_ry_gallery_album_id', true );
+        if ( $primary > 0 && ! in_array( $primary, $aids, true ) ) {
+            $aids[] = $primary;
+        }
+        $remaining = array_values( array_diff( array_unique( array_filter( $aids ) ), [ (int) $album_id ] ) );
+
+        if ( empty( $remaining ) ) {
+            wp_delete_post( $item->ID, true );
+            $removed_items++;
+        } else {
+            update_post_meta( $item->ID, '_ry_gallery_album_id', $remaining[0] );
+            update_post_meta( $item->ID, '_ry_gallery_album_ids', wp_json_encode( $remaining ) );
+        }
+    }
+
+    $deleted = wp_delete_post( $album_id, true );
     if ( ! $deleted ) {
-        wp_send_json_error( [ 'message' => 'Failed to delete media.' ], 500 );
+        wp_send_json_error( [ 'message' => 'Failed to delete gallery.' ], 500 );
     }
 
-    wp_send_json_success( [ 'message' => 'Media item deleted.' ] );
+    wp_send_json_success( [
+        'album_id'      => $album_id,
+        'removed_items' => $removed_items,
+        'message'       => 'Gallery deleted successfully.',
+    ] );
 }
 
 /**
- * 4. TOGGLE GALLERY ITEM STATUS (Publish <-> Draft)
+ * 4. TOGGLE EVENT GALLERY STATUS (Publish <-> Draft)
  */
-add_action( 'wp_ajax_radm_toggle_gallery_status', 'radm_ajax_toggle_gallery_status' );
-function radm_ajax_toggle_gallery_status(): void {
-    radm_ajax_auth();
+add_action( 'wp_ajax_radm_toggle_event_gallery_status', 'radm_ajax_toggle_event_gallery_status' );
+function radm_ajax_toggle_event_gallery_status(): void {
+    radm_ajax_auth( 'gallery' );
 
-    $media_id = absint( $_POST['media_id'] ?? 0 );
-    if ( ! $media_id ) {
-        wp_send_json_error( [ 'message' => 'Invalid media ID.' ], 400 );
+    $gallery_id = absint( $_POST['gallery_id'] ?? 0 );
+    if ( ! $gallery_id || get_post_type( $gallery_id ) !== 'rs_gallery_album' ) {
+        wp_send_json_error( [ 'message' => 'Invalid gallery ID.' ], 400 );
     }
 
-    $current_status = get_post_status( $media_id );
+    $current_status = get_post_status( $gallery_id );
     $new_status     = ( $current_status === 'publish' ) ? 'draft' : 'publish';
 
     wp_update_post( [
-        'ID'          => $media_id,
+        'ID'          => $gallery_id,
         'post_status' => $new_status,
     ] );
 
     wp_send_json_success( [
-        'id'         => $media_id,
+        'id'         => $gallery_id,
         'new_status' => $new_status,
-        'message'    => 'Status updated to ' . ucfirst( $new_status ),
+        'message'    => 'Gallery status updated to ' . ( $new_status === 'publish' ? 'Published' : 'Draft' ) . '.',
     ] );
 }
 
@@ -1211,7 +1370,7 @@ function radm_ajax_toggle_gallery_status(): void {
  */
 add_action( 'wp_ajax_radm_get_staff_users', 'radm_ajax_get_staff_users' );
 function radm_ajax_get_staff_users(): void {
-    radm_ajax_auth();
+    radm_ajax_auth( 'roles' );
     if ( ! current_user_can( 'manage_options' ) ) {
         wp_send_json_error( [ 'message' => 'Super Admin permission required.' ], 403 );
     }
@@ -1244,6 +1403,7 @@ function radm_ajax_get_staff_users(): void {
         $items[] = [
             'id'              => (int) $u->ID,
             'name'            => $u->display_name ?: $u->user_login,
+            'username'        => $u->user_login,
             'email'           => $u->user_email,
             'role'            => $role_key,
             'role_label'      => $role_labels[ $role_key ] ?? ucfirst( str_replace( [ 'radm_', '_' ], [ '', ' ' ], $role_key ) ),
@@ -1272,7 +1432,7 @@ function radm_ajax_get_staff_users(): void {
  */
 add_action( 'wp_ajax_radm_get_user_access', 'radm_ajax_get_user_access' );
 function radm_ajax_get_user_access(): void {
-    radm_ajax_auth();
+    radm_ajax_auth( 'roles' );
     if ( ! current_user_can( 'manage_options' ) ) {
         wp_send_json_error( [ 'message' => 'Super Admin permission required.' ], 403 );
     }
@@ -1305,7 +1465,7 @@ function radm_ajax_get_user_access(): void {
  */
 add_action( 'wp_ajax_radm_save_user_access', 'radm_ajax_save_user_access' );
 function radm_ajax_save_user_access(): void {
-    radm_ajax_auth();
+    radm_ajax_auth( 'roles' );
     if ( ! current_user_can( 'manage_options' ) ) {
         wp_send_json_error( [ 'message' => 'Super Admin permission required.' ], 403 );
     }
@@ -1344,6 +1504,7 @@ function radm_ajax_save_user_access(): void {
 
     // Save to user meta
     update_user_meta( $user_id, '_radm_allowed_modules', $modules );
+    update_user_meta( $user_id, '_radm_custom_modules_set', 1 );
     update_user_meta( $user_id, '_radm_restrict_center', $restrict_center ? 1 : 0 );
     update_user_meta( $user_id, '_radm_assigned_centers', $centers );
 
@@ -1361,16 +1522,17 @@ function radm_ajax_save_user_access(): void {
  */
 add_action( 'wp_ajax_radm_create_staff_user', 'radm_ajax_create_staff_user' );
 function radm_ajax_create_staff_user(): void {
-    radm_ajax_auth();
+    radm_ajax_auth( 'roles' );
     if ( ! current_user_can( 'manage_options' ) ) {
         wp_send_json_error( [ 'message' => 'Super Admin permission required.' ], 403 );
     }
 
-    $name     = sanitize_text_field( $_POST['name'] ?? '' );
-    $email    = sanitize_email( $_POST['email'] ?? '' );
-    $username = sanitize_user( $_POST['username'] ?? '' );
-    $password = $_POST['password'] ?? '';
-    $role     = sanitize_text_field( $_POST['role'] ?? 'radm_admin' );
+    $name         = sanitize_text_field( wp_unslash( $_POST['name'] ?? '' ) );
+    $email        = sanitize_email( wp_unslash( $_POST['email'] ?? '' ) );
+    $raw_username = trim( (string) wp_unslash( $_POST['username'] ?? '' ) );
+    $username     = sanitize_user( $raw_username, true );
+    $password     = (string) wp_unslash( $_POST['password'] ?? '' );
+    $role         = sanitize_key( wp_unslash( $_POST['role'] ?? 'radm_admin' ) );
 
     if ( ! $name || ! $email ) {
         wp_send_json_error( [ 'message' => 'Full Name and Email Address are compulsory.' ], 400 );
@@ -1382,11 +1544,11 @@ function radm_ajax_create_staff_user(): void {
         wp_send_json_error( [ 'message' => 'A user with this email address already exists.' ], 400 );
     }
 
-    if ( empty( $username ) ) {
+    if ( empty( $raw_username ) ) {
         wp_send_json_error( [ 'message' => 'Username is compulsory. Please provide a username.' ], 400 );
     }
-    if ( ! validate_username( $username ) ) {
-        wp_send_json_error( [ 'message' => 'Username contains invalid characters. Use letters, numbers, hyphens, and underscores only.' ], 400 );
+    if ( $username !== $raw_username || preg_match( '/\s/', $raw_username ) || ! validate_username( $username ) ) {
+        wp_send_json_error( [ 'message' => 'Username contains invalid characters or spaces. Use letters, numbers, dots, hyphens, and underscores only.' ], 400 );
     }
     if ( username_exists( $username ) ) {
         wp_send_json_error( [ 'message' => "The username '{$username}' is already taken. Please choose another." ], 400 );
@@ -1397,6 +1559,10 @@ function radm_ajax_create_staff_user(): void {
     }
     if ( strlen( $password ) < 6 ) {
         wp_send_json_error( [ 'message' => 'Password must be at least 6 characters long.' ], 400 );
+    }
+
+    if ( ! get_role( $role ) ) {
+        wp_send_json_error( [ 'message' => 'Selected role does not exist.' ], 400 );
     }
 
     $user_id = wp_create_user( $username, $password, $email );
@@ -1410,13 +1576,22 @@ function radm_ajax_create_staff_user(): void {
         'role'         => $role,
     ] );
 
-    // Modules Multi-Select
-    $raw_modules = $_POST['modules'] ?? [];
-    if ( is_string( $raw_modules ) ) {
-        $raw_modules = json_decode( stripslashes( $raw_modules ), true ) ?: [];
-    }
+    // Modules Multi-Select: only save user-level override if modules were explicitly sent
     $valid_keys = array_keys( radm_get_all_modules() );
-    $modules = array_values( array_intersect( (array) $raw_modules, $valid_keys ) );
+    $has_explicit_modules = isset( $_POST['modules'] );
+    $modules = [];
+    if ( $has_explicit_modules ) {
+        $raw_modules = $_POST['modules'];
+        if ( is_string( $raw_modules ) ) {
+            $raw_modules = json_decode( stripslashes( $raw_modules ), true ) ?: [];
+        }
+        $modules = array_values( array_intersect( (array) $raw_modules, $valid_keys ) );
+        update_user_meta( $user_id, '_radm_allowed_modules', $modules );
+        update_user_meta( $user_id, '_radm_custom_modules_set', 1 );
+    } else {
+        delete_user_meta( $user_id, '_radm_allowed_modules' );
+        delete_user_meta( $user_id, '_radm_custom_modules_set' );
+    }
 
     $restrict_center = ! empty( $_POST['restrict_center'] );
     $raw_centers = $_POST['centers'] ?? [];
@@ -1425,7 +1600,6 @@ function radm_ajax_create_staff_user(): void {
     }
     $centers = array_map( 'sanitize_text_field', (array) $raw_centers );
 
-    update_user_meta( $user_id, '_radm_allowed_modules', $modules );
     update_user_meta( $user_id, '_radm_restrict_center', $restrict_center ? 1 : 0 );
     update_user_meta( $user_id, '_radm_assigned_centers', $centers );
 
@@ -1433,7 +1607,6 @@ function radm_ajax_create_staff_user(): void {
         'message'  => "Staff user '{$name}' created successfully!",
         'user_id'  => $user_id,
         'username' => $username,
-        'password' => $password,
     ] );
 }
 
@@ -1442,7 +1615,7 @@ function radm_ajax_create_staff_user(): void {
  */
 add_action( 'wp_ajax_radm_delete_staff_user', 'radm_ajax_delete_staff_user' );
 function radm_ajax_delete_staff_user(): void {
-    radm_ajax_auth();
+    radm_ajax_auth( 'roles' );
     if ( ! current_user_can( 'manage_options' ) ) {
         wp_send_json_error( [ 'message' => 'Super Admin permission required.' ], 403 );
     }
@@ -1480,14 +1653,14 @@ function radm_ajax_delete_staff_user(): void {
  */
 add_action( 'wp_ajax_radm_admin_reset_user_password', 'radm_ajax_admin_reset_user_password' );
 function radm_ajax_admin_reset_user_password(): void {
-    radm_ajax_auth();
+    radm_ajax_auth( 'roles' );
     if ( ! current_user_can( 'manage_options' ) ) {
         wp_send_json_error( [ 'message' => 'Super Admin permission required.' ], 403 );
     }
 
     $target_user_id = absint( $_POST['user_id'] ?? 0 );
-    $new_pass       = $_POST['new_password'] ?? '';
-    $confirm_pass   = $_POST['confirm_password'] ?? '';
+    $new_pass       = (string) wp_unslash( $_POST['new_password'] ?? '' );
+    $confirm_pass   = (string) wp_unslash( $_POST['confirm_password'] ?? '' );
 
     if ( ! $target_user_id ) {
         wp_send_json_error( [ 'message' => 'Invalid user ID.' ], 400 );
@@ -1534,15 +1707,15 @@ function radm_ajax_admin_reset_user_password(): void {
  */
 add_action( 'wp_ajax_radm_change_own_password', 'radm_ajax_change_own_password' );
 function radm_ajax_change_own_password(): void {
-    radm_ajax_auth();
+    radm_ajax_auth( 'settings' );
     $user_id = get_current_user_id();
     if ( ! $user_id ) {
         wp_send_json_error( [ 'message' => 'You must be logged in to change your password.' ], 401 );
     }
 
-    $current_pass = $_POST['current_password'] ?? '';
-    $new_pass     = $_POST['new_password'] ?? '';
-    $confirm_pass = $_POST['confirm_password'] ?? '';
+    $current_pass = (string) wp_unslash( $_POST['current_password'] ?? '' );
+    $new_pass     = (string) wp_unslash( $_POST['new_password'] ?? '' );
+    $confirm_pass = (string) wp_unslash( $_POST['confirm_password'] ?? '' );
 
     if ( empty( $current_pass ) || empty( $new_pass ) || empty( $confirm_pass ) ) {
         wp_send_json_error( [ 'message' => 'All password fields are compulsory.' ], 400 );
@@ -1577,7 +1750,7 @@ function radm_ajax_change_own_password(): void {
  */
 add_action( 'wp_ajax_radm_create_custom_role', 'radm_ajax_create_custom_role' );
 function radm_ajax_create_custom_role(): void {
-    radm_ajax_auth();
+    radm_ajax_auth( 'roles' );
     if ( ! current_user_can( 'manage_options' ) ) {
         wp_send_json_error( [ 'message' => 'Super Admin permission required.' ], 403 );
     }
@@ -1684,7 +1857,7 @@ function radm_ajax_create_custom_role(): void {
  */
 add_action( 'wp_ajax_radm_delete_custom_role', 'radm_ajax_delete_custom_role' );
 function radm_ajax_delete_custom_role(): void {
-    radm_ajax_auth();
+    radm_ajax_auth( 'roles' );
     if ( ! current_user_can( 'manage_options' ) ) {
         wp_send_json_error( [ 'message' => 'Super Admin permission required.' ], 403 );
     }
@@ -1728,7 +1901,7 @@ function radm_ajax_delete_custom_role(): void {
  */
 add_action( 'wp_ajax_radm_save_org_settings', 'radm_ajax_save_org_settings' );
 function radm_ajax_save_org_settings(): void {
-    radm_ajax_auth();
+    radm_ajax_auth( 'settings' );
     if ( ! current_user_can( 'manage_options' ) ) {
         wp_send_json_error( [ 'message' => 'Unauthorized.' ], 403 );
     }
@@ -1765,7 +1938,7 @@ function radm_ajax_save_org_settings(): void {
  */
 add_action( 'wp_ajax_radm_get_centers', 'radm_ajax_get_centers' );
 function radm_ajax_get_centers(): void {
-    radm_ajax_auth();
+    radm_ajax_auth( 'settings' );
     if ( ! current_user_can( 'manage_options' ) ) {
         wp_send_json_error( [ 'message' => 'Unauthorized.' ], 403 );
     }
@@ -1781,7 +1954,7 @@ function radm_ajax_get_centers(): void {
  */
 add_action( 'wp_ajax_radm_save_center', 'radm_ajax_save_center' );
 function radm_ajax_save_center(): void {
-    radm_ajax_auth();
+    radm_ajax_auth( 'settings' );
     if ( ! current_user_can( 'manage_options' ) ) {
         wp_send_json_error( [ 'message' => 'Unauthorized.' ], 403 );
     }
@@ -1840,7 +2013,7 @@ function radm_ajax_save_center(): void {
  */
 add_action( 'wp_ajax_radm_delete_center', 'radm_ajax_delete_center' );
 function radm_ajax_delete_center(): void {
-    radm_ajax_auth();
+    radm_ajax_auth( 'settings' );
     if ( ! current_user_can( 'manage_options' ) ) {
         wp_send_json_error( [ 'message' => 'Unauthorized.' ], 403 );
     }
@@ -1983,7 +2156,7 @@ function radm_ajax_submit_contact(): void {
 // ── Save Center (Content Post) ───────────────────────────────────────────────
 add_action( 'wp_ajax_radm_save_content_center', 'radm_ajax_save_content_center' );
 function radm_ajax_save_content_center(): void {
-    radm_ajax_auth();
+    radm_ajax_auth( 'pages' );
 
     $post_id    = absint( $_POST['post_id'] ?? 0 );
     $post_title = sanitize_text_field( $_POST['post_title'] ?? '' );
@@ -2005,11 +2178,12 @@ function radm_ajax_save_content_center(): void {
     $attachment_id = absint( $_POST['attachment_id'] ?? 0 );
     $post_status   = in_array( $_POST['post_status'] ?? 'publish', [ 'publish', 'draft' ], true ) ? $_POST['post_status'] : 'publish';
 
+    $existing_type = $post_id > 0 ? get_post_type( $post_id ) : '';
     $post_data = [
         'post_title'   => $post_title,
         'post_content' => $address,
         'post_status'  => $post_status,
-        'post_type'    => 'rs_center',
+        'post_type'    => in_array( $existing_type, [ 'rs_center', 'center' ], true ) ? $existing_type : 'rs_center',
     ];
 
     if ( $post_id > 0 ) {
@@ -2115,9 +2289,9 @@ function radm_ajax_save_content_center(): void {
 // ── Delete Center (Content Post) ─────────────────────────────────────────────
 add_action( 'wp_ajax_radm_delete_content_center', 'radm_ajax_delete_content_center' );
 function radm_ajax_delete_content_center(): void {
-    radm_ajax_auth();
+    radm_ajax_auth( 'pages' );
     $post_id = absint( $_POST['post_id'] ?? 0 );
-    if ( ! $post_id || get_post_type( $post_id ) !== 'rs_center' ) {
+    if ( ! $post_id || ! in_array( get_post_type( $post_id ), [ 'rs_center', 'center' ], true ) ) {
         wp_send_json_error( [ 'message' => 'Invalid center ID.' ] );
     }
     $res = wp_trash_post( $post_id );
@@ -2131,7 +2305,7 @@ function radm_ajax_delete_content_center(): void {
 // ── Save Activity ────────────────────────────────────────────────────────────
 add_action( 'wp_ajax_radm_save_activity', 'radm_ajax_save_activity' );
 function radm_ajax_save_activity(): void {
-    radm_ajax_auth();
+    radm_ajax_auth( 'pages' );
 
     $post_id    = absint( $_POST['post_id'] ?? 0 );
     $post_title = sanitize_text_field( $_POST['post_title'] ?? '' );
@@ -2151,11 +2325,12 @@ function radm_ajax_save_activity(): void {
     $attachment_id    = absint( $_POST['attachment_id'] ?? 0 );
     $post_status      = in_array( $_POST['post_status'] ?? 'publish', [ 'publish', 'draft' ], true ) ? $_POST['post_status'] : 'publish';
 
+    $existing_type = $post_id > 0 ? get_post_type( $post_id ) : '';
     $post_data = [
         'post_title'   => $post_title,
         'post_content' => $content,
         'post_status'  => $post_status,
-        'post_type'    => 'activity',
+        'post_type'    => in_array( $existing_type, [ 'activity', 'rs_activity' ], true ) ? $existing_type : 'activity',
     ];
 
     if ( $post_id > 0 ) {
@@ -2208,7 +2383,7 @@ function radm_ajax_save_activity(): void {
 // ── Toggle Activity Registration Open/Closed ────────────────────────────────
 add_action( 'wp_ajax_radm_toggle_activity_registration', 'radm_ajax_toggle_activity_registration' );
 function radm_ajax_toggle_activity_registration(): void {
-    radm_ajax_auth();
+    radm_ajax_auth( 'pages' );
     $post_id = absint( $_POST['post_id'] ?? 0 );
     if ( ! $post_id ) {
         wp_send_json_error( [ 'message' => 'Invalid activity ID.' ] );
@@ -2229,7 +2404,7 @@ function radm_ajax_toggle_activity_registration(): void {
 // ── Delete Activity ──────────────────────────────────────────────────────────
 add_action( 'wp_ajax_radm_delete_activity', 'radm_ajax_delete_activity' );
 function radm_ajax_delete_activity(): void {
-    radm_ajax_auth();
+    radm_ajax_auth( 'pages' );
     $post_id = absint( $_POST['post_id'] ?? 0 );
     if ( ! $post_id || ( get_post_type( $post_id ) !== 'activity' && get_post_type( $post_id ) !== 'rs_activity' ) ) {
         wp_send_json_error( [ 'message' => 'Invalid activity ID.' ] );
@@ -2245,7 +2420,7 @@ function radm_ajax_delete_activity(): void {
 // ── Save News Article (Post) ─────────────────────────────────────────────────
 add_action( 'wp_ajax_radm_save_post', 'radm_ajax_save_post' );
 function radm_ajax_save_post(): void {
-    radm_ajax_auth();
+    radm_ajax_auth( 'pages' );
 
     $post_id    = absint( $_POST['post_id'] ?? 0 );
     $post_title = sanitize_text_field( $_POST['post_title'] ?? '' );
@@ -2294,7 +2469,7 @@ function radm_ajax_save_post(): void {
 // ── Delete News Article ──────────────────────────────────────────────────────
 add_action( 'wp_ajax_radm_delete_post', 'radm_ajax_delete_post' );
 function radm_ajax_delete_post(): void {
-    radm_ajax_auth();
+    radm_ajax_auth( 'pages' );
     $post_id = absint( $_POST['post_id'] ?? 0 );
     if ( ! $post_id || get_post_type( $post_id ) !== 'post' ) {
         wp_send_json_error( [ 'message' => 'Invalid article ID.' ] );
@@ -2310,7 +2485,7 @@ function radm_ajax_delete_post(): void {
 // ── Delete Inquiry ───────────────────────────────────────────────────────────
 add_action( 'wp_ajax_radm_delete_inquiry', 'radm_ajax_delete_inquiry' );
 function radm_ajax_delete_inquiry(): void {
-    radm_ajax_auth();
+    radm_ajax_auth( 'pages' );
     $post_id = absint( $_POST['post_id'] ?? 0 );
     if ( ! $post_id || get_post_type( $post_id ) !== 'rs_inquiry' ) {
         wp_send_json_error( [ 'message' => 'Invalid inquiry ID.' ] );
@@ -2326,7 +2501,7 @@ function radm_ajax_delete_inquiry(): void {
 // ── Save Content Event (Add / Edit Event directly in portal) ────────────────
 add_action( 'wp_ajax_radm_save_content_event', 'radm_ajax_save_content_event' );
 function radm_ajax_save_content_event(): void {
-    radm_ajax_auth();
+    radm_ajax_auth( 'pages' );
 
     $post_id       = absint( $_POST['post_id'] ?? 0 );
     $post_title    = sanitize_text_field( $_POST['post_title'] ?? '' );
@@ -2340,15 +2515,25 @@ function radm_ajax_save_content_event(): void {
     $venue         = sanitize_text_field( $_POST['venue'] ?? 'Rashtrotthana Central' );
     $reg_open      = isset( $_POST['registration_open'] ) ? ( ! empty( $_POST['registration_open'] ) ? 1 : 0 ) : 1;
     $content       = wp_kses_post( $_POST['content'] ?? '' );
+
+    $req_reg_type  = isset( $_POST['registration_type'] ) ? sanitize_key( (string) $_POST['registration_type'] ) : '';
+    $req_reg_link  = trim( (string) ( $_POST['registration_link'] ?? ( $_POST['google_form_url'] ?? '' ) ) );
+    if ( $req_reg_type === 'external' ) {
+        $checked_url = radm_validate_external_registration_url( $req_reg_link );
+        if ( is_wp_error( $checked_url ) ) {
+            wp_send_json_error( [ 'message' => $checked_url->get_error_message() ] );
+        }
+    }
     $image_url     = esc_url_raw( $_POST['image_url'] ?? '' );
     $attachment_id = absint( $_POST['attachment_id'] ?? 0 );
     $post_status   = in_array( $_POST['post_status'] ?? 'publish', [ 'publish', 'draft' ], true ) ? $_POST['post_status'] : 'publish';
 
+    $existing_type = $post_id > 0 ? get_post_type( $post_id ) : '';
     $post_data = [
         'post_title'   => $post_title,
         'post_content' => $content,
         'post_status'  => $post_status,
-        'post_type'    => 'event',
+        'post_type'    => in_array( $existing_type, [ 'event', 'rs_event' ], true ) ? $existing_type : 'event',
     ];
 
     if ( $post_id > 0 ) {
@@ -2367,7 +2552,12 @@ function radm_ajax_save_content_event(): void {
     update_post_meta( $saved_id, '_ry_start_time', $start_time );
     update_post_meta( $saved_id, '_ry_end_time', $end_time );
     update_post_meta( $saved_id, '_ry_venue', $venue );
+    update_post_meta( $saved_id, '_ry_event_venue', $venue );
     update_post_meta( $saved_id, '_ry_registration_open', $reg_open );
+    $reg_cfg = radm_save_event_registration_meta( $saved_id, $_POST );
+    if ( is_wp_error( $reg_cfg ) ) {
+        wp_send_json_error( [ 'message' => $reg_cfg->get_error_message() ] );
+    }
 
     if ( $image_url ) {
         update_post_meta( $saved_id, '_ry_image_url', $image_url );
@@ -2385,7 +2575,7 @@ function radm_ajax_save_content_event(): void {
 // ── Save FAQ (Add / Edit FAQ) ────────────────────────────────────────────────
 add_action( 'wp_ajax_radm_save_faq', 'radm_ajax_save_faq' );
 function radm_ajax_save_faq(): void {
-    radm_ajax_auth();
+    radm_ajax_auth( 'pages' );
 
     $post_id    = absint( $_POST['post_id'] ?? 0 );
     $question   = sanitize_text_field( $_POST['post_title'] ?? '' );
@@ -2425,7 +2615,7 @@ function radm_ajax_save_faq(): void {
 // ── Delete FAQ ───────────────────────────────────────────────────────────────
 add_action( 'wp_ajax_radm_delete_faq', 'radm_ajax_delete_faq' );
 function radm_ajax_delete_faq(): void {
-    radm_ajax_auth();
+    radm_ajax_auth( 'pages' );
     $post_id = absint( $_POST['post_id'] ?? 0 );
     if ( ! $post_id || get_post_type( $post_id ) !== 'faq' ) {
         wp_send_json_error( [ 'message' => 'Invalid FAQ ID.' ] );

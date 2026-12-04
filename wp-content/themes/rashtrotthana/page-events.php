@@ -2167,6 +2167,10 @@ $news_dataset   = rs_get_news();
                                     </button>
                                     <?php if ( !empty($event['registration_status']) && $event['registration_status'] === 'closed' ) : ?>
                                         <span class="rs-card-closed-pill" aria-label="Registration is closed">Closed</span>
+                                    <?php elseif ( ($event['registration_type'] ?? 'internal') === 'external' && !empty($event['registration_link']) ) : ?>
+                                        <a href="<?php echo esc_url( $event['registration_link'] ); ?>" target="_blank" rel="noopener noreferrer" class="rs-card-register-btn rs-external-register-link" style="text-decoration:none;" aria-label="Register for <?php echo esc_attr( $event['title'] ); ?>">
+                                            <span>Register Now</span> <span aria-hidden="true">&#8599;</span>
+                                        </a>
                                     <?php else : ?>
                                         <button type="button" class="rs-card-register-btn rs-open-register-modal" data-event-id="<?php echo esc_attr( $event['id'] ); ?>" data-event-title="<?php echo esc_attr( $event['title'] ); ?>" aria-label="Register now for <?php echo esc_attr( $event['title'] ); ?>">
                                             <span>Register Now</span> <span aria-hidden="true">&rarr;</span>
@@ -2570,7 +2574,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Lookup Maps
     var eventsMap = {};
-    eventsData.forEach(function (ev) { eventsMap[ev.id] = ev; });
+    eventsData.forEach(function (ev) {
+        eventsMap[ev.id] = ev;
+        if (ev.post_id) eventsMap[String(ev.post_id)] = ev;
+    });
     var newsMap = {};
     newsData.forEach(function (nw) { newsMap[nw.id] = nw; });
 
@@ -2874,9 +2881,17 @@ document.addEventListener('DOMContentLoaded', function () {
         var headerRegWrap = document.getElementById('rs-modal-header-reg-wrap');
         var isClosed = (ev.registration_status === 'closed');
 
+        var isExternalReg = (ev.registration_type === 'external' || (!ev.registration_type && !!ev.registration_link));
+
         if (isClosed) {
             if (regWrap) regWrap.innerHTML = '<span class="rs-modal-closed-btn" aria-label="Registration is closed">Closed</span>';
             if (headerRegWrap) headerRegWrap.innerHTML = '<span class="rs-card-closed-pill" aria-label="Registration is closed">Closed</span>';
+        } else if (isExternalReg && ev.registration_link && /^https?:\/\//i.test(ev.registration_link)) {
+            var safeHref = ev.registration_link.replace(/"/g, '&quot;');
+            var extBtnHtml = '<a href="' + safeHref + '" target="_blank" rel="noopener noreferrer" class="rs-modal-register-btn rs-external-register-link" style="text-decoration:none;"><span>Register Now</span> <span aria-hidden="true">&#8599;</span></a>';
+            var extHeaderHtml = '<a href="' + safeHref + '" target="_blank" rel="noopener noreferrer" class="rs-card-register-btn rs-external-register-link" style="text-decoration:none;"><span>Register Now</span> <span aria-hidden="true">&#8599;</span></a>';
+            if (regWrap) regWrap.innerHTML = extBtnHtml;
+            if (headerRegWrap) headerRegWrap.innerHTML = extHeaderHtml;
         } else {
             var safeTitle = (ev.title || '').replace(/"/g, '&quot;');
             var regBtnHtml = '<button type="button" class="rs-modal-register-btn rs-open-register-modal" data-event-id="' + ev.id + '" data-event-title="' + safeTitle + '"><span>Register Now</span> <span aria-hidden="true">&rarr;</span></button>';
@@ -2931,7 +2946,12 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function openRegisterModal(eventId) {
         var ev = eventsMap[eventId];
-        if (!ev || !regModal) return;
+        if (!ev) return;
+        if ((ev.registration_type === 'external' || (!ev.registration_type && !!ev.registration_link)) && ev.registration_link && /^https?:\/\//i.test(ev.registration_link)) {
+            window.open(ev.registration_link, '_blank', 'noopener,noreferrer');
+            return;
+        }
+        if (!regModal) return;
 
         var titleEl = document.getElementById('rs-reg-modal-title');
         var dateEl = document.getElementById('rs-reg-modal-date-text');
@@ -2939,17 +2959,17 @@ document.addEventListener('DOMContentLoaded', function () {
         var venueEl = document.getElementById('rs-reg-modal-venue-text');
         var hiddenIdEl = document.getElementById('rs-reg-event-id');
 
-        if (titleEl) titleEl.textContent = 'Register: ' + ev.title;
-        if (dateEl) dateEl.textContent = ev.day + ' ' + ev.month + ' ' + ev.year;
-        if (timeEl) timeEl.textContent = ev.time;
-        if (venueEl) venueEl.textContent = ev.venue;
-        if (hiddenIdEl) hiddenIdEl.value = ev.id;
-
         if (regConfirmCard) regConfirmCard.style.display = 'none';
         if (regForm) {
             regForm.style.display = 'block';
             regForm.reset();
         }
+
+        if (titleEl) titleEl.textContent = 'Register: ' + ev.title;
+        if (dateEl) dateEl.textContent = ev.day + ' ' + ev.month + ' ' + ev.year;
+        if (timeEl) timeEl.textContent = ev.time;
+        if (venueEl) venueEl.textContent = ev.venue;
+        if (hiddenIdEl) hiddenIdEl.value = ev.post_id || ev.id;
         if (regSuccess) regSuccess.style.display = 'none';
         var errorEl = document.getElementById('rs-reg-error-msg');
         if (errorEl) { errorEl.style.display = 'none'; errorEl.textContent = ''; }
@@ -2980,13 +3000,19 @@ document.addEventListener('DOMContentLoaded', function () {
         regDoneBtn.addEventListener('click', closeRegisterModal);
     }
 
-    // Attach card footer Register Now click listeners
-    document.querySelectorAll('.rs-card-register-btn').forEach(function (btn) {
+    // Attach card footer Register Now click listeners (internal registration only)
+    document.querySelectorAll('.rs-card-register-btn.rs-open-register-modal').forEach(function (btn) {
         btn.addEventListener('click', function (e) {
             e.preventDefault();
             e.stopPropagation();
             var eventId = btn.getAttribute('data-event-id');
             openRegisterModal(eventId);
+        });
+    });
+
+    document.querySelectorAll('.rs-external-register-link').forEach(function (linkEl) {
+        linkEl.addEventListener('click', function (e) {
+            e.stopPropagation();
         });
     });
 

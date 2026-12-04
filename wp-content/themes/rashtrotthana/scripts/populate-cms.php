@@ -14,7 +14,6 @@ $theme_dir = 'D:/Rashtrotthana_yoga/wp-content/themes/rashtrotthana';
 require_once $theme_dir . '/data/events-data.php';
 require_once $theme_dir . '/data/activities-data.php';
 require_once $theme_dir . '/data/centers-data.php';
-require_once $theme_dir . '/data/gallery-data.php';
 require_once $theme_dir . '/data/homepage-data.php';
 
 // Ensure ACF is active
@@ -201,33 +200,7 @@ foreach ($activity_categories as $cat) {
 }
 
 // ── 5. POPULATE GALLERY ──────────────────────────────────────────────────
-echo "\nPopulating Gallery Albums...\n";
-foreach ($gallery_events as $alb) {
-    $existing = get_page_by_title($alb['title'], OBJECT, 'gallery_album');
-    if (!$existing) {
-        $post_id = wp_insert_post([
-            'post_title'   => $alb['title'],
-            'post_content' => $alb['desc'],
-            'post_type'    => 'gallery_album',
-            'post_status'  => 'publish'
-        ]);
-        if (!is_wp_error($post_id)) {
-            // Photos
-            if (!empty($alb['photos'])) {
-                update_field('photos', $alb['photos'], $post_id);
-            }
-            // Videos
-            if (!empty($alb['videos'])) {
-                update_field('videos', $alb['videos'], $post_id);
-            }
-            // Assign dummy cover image logic
-            update_post_meta($post_id, '_ry_image_url', $alb['cover_image'] ?? '');
-            echo " - Created Gallery Album: {$alb['title']}\n";
-        }
-    } else {
-        echo " - Gallery Album exists: {$alb['title']}\n";
-    }
-}
+// Skipped: Event galleries are created and managed directly in the Admin Portal.
 
 // ── 6. POPULATE NEWS ─────────────────────────────────────────────────────
 echo "\nPopulating News...\n";
