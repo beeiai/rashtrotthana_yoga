@@ -8,16 +8,15 @@
 /* ============================================================
    Centers Page — Synced Background with Homepage & About Us
    ============================================================ */
-.rs-centers-page {
-
 .rs-centers-page::before, .rs-centers-page::after { display: none !important; }
 
+.rs-centers-page {
     background: transparent !important;
     background-image: none !important;
     position: relative;
     isolation: isolate;
+    overflow-x: hidden;
     color: var(--color-text);
-     ?>") center top / cover fixed no-repeat !important;
 }
 .rs-centers-page::before,
 .rs-centers-page::after {
@@ -910,6 +909,19 @@ document.addEventListener('DOMContentLoaded', function () {
         map.fitBounds(initialBounds, { padding: [36, 36] });
     }
 
+    function refreshCentersMapLayout(refit) {
+        if (!map) return;
+        map.invalidateSize({ animate: false });
+        if (refit && initialBounds && !isSoloMode) {
+            map.fitBounds(initialBounds, { padding: [28, 28] });
+        }
+    }
+    setTimeout(function () { refreshCentersMapLayout(true); }, 250);
+    setTimeout(function () { refreshCentersMapLayout(true); }, 750);
+    window.addEventListener('resize', function () {
+        refreshCentersMapLayout(true);
+    });
+
     // Highlighting Logic: Show ONLY clicked center on map, then automatically return to original position
     function highlightCenter(centerId, doFly) {
         if (autoReturnTimer) {
@@ -1207,6 +1219,8 @@ document.addEventListener('DOMContentLoaded', function () {
     // ============================================================
     // 4. REDESIGNED MODAL POPUP LOGIC WITH BACKGROUND BLUR
     // ============================================================
+    var lockedScrollY = 0;
+
     function openModal(modalId) {
         var modal = document.getElementById(modalId);
         if (!modal) return;
@@ -1214,9 +1228,20 @@ document.addEventListener('DOMContentLoaded', function () {
             clearTimeout(autoReturnTimer);
             autoReturnTimer = null;
         }
+        if (!body.classList.contains('rs-center-modal-open')) {
+            lockedScrollY = window.scrollY || window.pageYOffset || 0;
+            document.documentElement.classList.add('rs-center-modal-locked');
+            body.classList.add('rs-center-modal-open');
+            body.style.position = 'fixed';
+            body.style.top = '-' + lockedScrollY + 'px';
+            body.style.left = '0';
+            body.style.right = '0';
+            body.style.width = '100%';
+        }
         modal.classList.add('is-open');
         modal.setAttribute('aria-hidden', 'false');
-        body.classList.add('rs-center-modal-open');
+        var modalScroller = modal.querySelector('.rs-center-modal-container');
+        if (modalScroller) modalScroller.scrollTop = 0;
         var closeBtn = modal.querySelector('.rs-center-modal-close');
         if (closeBtn) closeBtn.focus();
     }
@@ -1226,7 +1251,16 @@ document.addEventListener('DOMContentLoaded', function () {
             modal.classList.remove('is-open');
             modal.setAttribute('aria-hidden', 'true');
         });
-        body.classList.remove('rs-center-modal-open');
+        if (body.classList.contains('rs-center-modal-open')) {
+            document.documentElement.classList.remove('rs-center-modal-locked');
+            body.classList.remove('rs-center-modal-open');
+            body.style.position = '';
+            body.style.top = '';
+            body.style.left = '';
+            body.style.right = '';
+            body.style.width = '';
+            window.scrollTo(0, lockedScrollY);
+        }
     }
 
     document.addEventListener('click', function (e) {

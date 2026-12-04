@@ -82,6 +82,15 @@ function rashtrotthana_enqueue_assets() {
         );
     }
 
+    // ── Dedicated Mobile & Tablet Overrides (strictly scoped to <= 992px) ────
+    $mobile_css_path = get_template_directory() . '/assets/css/mobile-responsive.css';
+    wp_enqueue_style(
+        'rashtrotthana-mobile-responsive',
+        get_template_directory_uri() . '/assets/css/mobile-responsive.css',
+        array( 'rashtrotthana-theme-animations' ),
+        file_exists( $mobile_css_path ) ? (string) filemtime( $mobile_css_path ) : '1.0.0'
+    );
+
     // ── Activities Page ───────────────────────────────────────────────────────
     // NOTE: page-activities.css / page-activities.js do NOT exist yet.
     // They will be created when inline <style> and <script> blocks are

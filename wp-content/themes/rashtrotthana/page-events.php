@@ -12,17 +12,16 @@ $all_event_centers = function_exists( 'rs_get_centers' ) ? rs_get_centers() : []
      ============================================================ -->
 <style>
 /* Page Root & Atmospheric Background */
-.rs-events-page {
-
 .rs-events-page::before, .rs-events-page::after { display: none !important; }
 
+.rs-events-page {
     background: transparent !important;
     background-image: none !important;
     position: relative;
     isolation: isolate;
+    overflow-x: hidden;
     color: var(--color-text);
     font-family: 'Poppins', sans-serif;
-     ?>") center top / cover fixed no-repeat !important;
     min-height: 100vh;
     padding-bottom: 4.5rem;
 }

@@ -60,16 +60,14 @@ $contact_whatsapp = function_exists('get_field') ? (get_field('ry_whatsapp_numbe
 }
 
 /* Base Page Wrapper with Animated Nature Atmosphere */
-.rs-contact-page {
-
 .rs-contact-page::before, .rs-contact-page::after { display: none !important; }
 
+.rs-contact-page {
     background: transparent !important;
     background-image: none !important;
     position: relative;
     isolation: isolate;
     overflow-x: hidden;
-     ?>") !important;
     color: var(--color-text);
     font-family: 'Poppins', sans-serif !important;
     padding-bottom: 3.5rem;
@@ -1546,6 +1544,14 @@ document.addEventListener('DOMContentLoaded', function () {
             icon: kgMarkerIcon,
             title: kgNagarCenter.name
         }).addTo(map);
+
+        function refreshContactMapLayout() {
+            map.invalidateSize({ animate: false });
+            map.setView([kgNagarCenter.lat, kgNagarCenter.lng], 16);
+        }
+        setTimeout(refreshContactMapLayout, 250);
+        setTimeout(refreshContactMapLayout, 750);
+        window.addEventListener('resize', refreshContactMapLayout);
 
         marker.bindTooltip(
             '<div class="rs-map-flag-tooltip-box">' +

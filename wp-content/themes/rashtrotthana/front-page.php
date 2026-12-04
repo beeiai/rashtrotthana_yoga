@@ -2154,9 +2154,11 @@ document.addEventListener('DOMContentLoaded', function () {
         var speed = 0.055; /* px/ms — smooth, elegant auto-scroll */
         var position = 0;
 
+        var resumeTimer = null;
+
         /* Disable snap & smooth BEFORE any animation so browser snap never fights scrollLeft */
-        track.style.scrollBehavior = 'auto';
-        track.style.scrollSnapType = 'none';
+        track.style.setProperty('scroll-behavior', 'auto', 'important');
+        track.style.setProperty('scroll-snap-type', 'none', 'important');
         track.scrollLeft = 0;
 
         /* Clone cards to create seamless infinite loop (clone enough times so track never runs short) */
@@ -2211,17 +2213,36 @@ document.addEventListener('DOMContentLoaded', function () {
             animationFrame = window.requestAnimationFrame(animate);
         }
 
-        function pause() { paused = true; }
-        function resume() {
+        function pause() {
+            if (resumeTimer) {
+                clearTimeout(resumeTimer);
+                resumeTimer = null;
+            }
+            paused = true;
+        }
+        function resumeImmediate() {
+            if (resumeTimer) {
+                clearTimeout(resumeTimer);
+                resumeTimer = null;
+            }
             position = track.scrollLeft;
             lastTimestamp = 0;
             paused = false;
         }
+        function resumeDelayed() {
+            if (resumeTimer) clearTimeout(resumeTimer);
+            resumeTimer = setTimeout(function () {
+                position = track.scrollLeft;
+                lastTimestamp = 0;
+                paused = false;
+            }, 1100);
+        }
 
         track.addEventListener('mouseenter', pause);
-        track.addEventListener('mouseleave', resume);
+        track.addEventListener('mouseleave', resumeImmediate);
         track.addEventListener('touchstart', pause, { passive: true });
-        track.addEventListener('touchend', resume, { passive: true });
+        track.addEventListener('touchend', resumeDelayed, { passive: true });
+        track.addEventListener('touchcancel', resumeDelayed, { passive: true });
         track.addEventListener('scroll', function () {
             if (paused) {
                 position = track.scrollLeft;

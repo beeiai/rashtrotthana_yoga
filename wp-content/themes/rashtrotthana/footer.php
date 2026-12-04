@@ -32,7 +32,7 @@ $whatsapp_num  = function_exists('get_field') ? (get_field('ry_whatsapp_number',
 .rs-whatsapp-float{position:fixed;right:24px;bottom:24px;z-index:1090;display:flex;align-items:center;justify-content:center;width:58px;height:58px;border-radius:50%;background:transparent;box-shadow:0 8px 24px rgba(0,0,0,.18),0 4px 12px rgba(37,211,102,.35);transition:transform 220ms cubic-bezier(.34,1.56,.64,1),box-shadow 220ms ease;text-decoration:none;line-height:0}
 .rs-whatsapp-float:hover{transform:translateY(-4px) scale(1.08);box-shadow:0 14px 28px rgba(0,0,0,.22),0 6px 18px rgba(37,211,102,.45)}
 .rs-whatsapp-float img{width:100%;height:100%;display:block;object-fit:contain;border-radius:50%;pointer-events:none}
-@media(max-width:600px){.rs-whatsapp-float{right:16px;bottom:16px;width:50px;height:50px}}
+@media(max-width:600px){.rs-whatsapp-float{right:12px;bottom:12px;width:48px;height:48px}}
 </style>
 <footer class="rs-footer">
     <div class="rs-container rs-footer-grid" style="grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));">

@@ -110,7 +110,7 @@ $rs_home_founder = array(
     'title'       => 'Sri Ajith Kumar',
     'subtitle'    => '(1934 – 1990)',
     'image'       => content_url( '/uploads/2026/10/Shri-Ajith-kumar-Founder.png' ),
-    'image_alt'   => 'Sri Ajith Kumar (1934 – 1990) - Founder, Rashtrotthana Yoga',
+    'image_alt'   => 'Sri Ajith Kumar (1934 – 1990) - Guiding Light, Rashtrotthana Yoga',
     'paragraphs'  => array(
         'Ajith Kumar is a talented graduate with gold medals in both Electrical and Mechanical engineering. He dedicated his entire life to the nation and became a promoter of the Rashtriya Swayamsevak Sangh. He demonstrated a keen interest in Yoga and was eager to foster awareness of it, aiming to entice more individuals to explore its teachings.',
         'He believed that mental health would only be good if physical health was good. Ajith Kumar, who received his Yoga education from the renowned Yoga masters Pattabhi Jois and B.K.S. Iyengar of Mysuru, trained many enthusiastic youths as Yoga trainers. This created an encouraging atmosphere for Yoga education throughout the state. Ajit’s guidance and efforts have been invaluable in helping organizations like the Hindu Seva Pratishthana and Rashtrotthana Parishat take up Yoga education as a major activity.',

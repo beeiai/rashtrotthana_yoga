@@ -26,16 +26,14 @@ get_header();
 }
 
 /* Base Page Wrapper with Animated Nature Atmosphere */
-.rs-about-page {
-
 .rs-about-page::before, .rs-about-page::after { display: none !important; }
 
+.rs-about-page {
     background: transparent !important;
     background-image: none !important;
     position: relative;
     isolation: isolate;
     overflow-x: hidden;
-     ?>") !important;
     color: var(--color-text);
     font-family: 'Poppins', sans-serif !important;
     padding-bottom: 3.5rem;
@@ -1017,7 +1015,7 @@ get_header();
                 $rs_members = array(
                     array(
                         'name'  => 'Shri Ajith Kumar',
-                        'role'  => 'Founder',
+                        'role'  => 'Guiding Light',
                         'image' => content_url( '/uploads/2026/10/Shri-Ajith-kumar-Founder.png' ),
                     ),
                     array(

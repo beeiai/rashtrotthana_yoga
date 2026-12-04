@@ -184,7 +184,7 @@ $home_events = function_exists( 'rs_get_events' ) ? rs_get_events() : array();
 
             <div class="rs-founder-content">
                 <div class="rs-about-section-header">
-                    <h2><?php echo esc_html( $rs_founder['title'] ); ?> <em>Founder</em></h2>
+                    <h2><?php echo esc_html( $rs_founder['title'] ); ?> &ndash; <em>Guiding Light</em></h2>
                     <p class="rs-about-section-desc"><?php echo esc_html( $rs_founder['subtitle'] ); ?></p>
                 </div>
 

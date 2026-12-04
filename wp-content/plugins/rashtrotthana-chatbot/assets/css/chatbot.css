@@ -763,15 +763,21 @@
 @media (max-width: 600px) {
   :root {
     --rcht-right:  12px;
-    --rcht-bottom: 74px;
-    --rcht-toggle-size: 54px;
+    --rcht-bottom: 68px;
+    --rcht-toggle-size: 48px;
+  }
+
+  #rcht-tooltip {
+    max-width: calc(100vw - 32px);
+    white-space: normal;
   }
 
   #rcht-window:not(.rcht-fullscreen) {
     width: calc(100vw - 24px);
     max-width: calc(100vw - 24px);
-    height: calc(100vh - 150px);
-    max-height: calc(100vh - 150px);
+    height: min(500px, calc(100vh - 150px));
+    height: min(500px, calc(100dvh - 150px));
+    max-height: calc(100dvh - 150px);
     border-radius: var(--rcht-radius-lg);
   }
 

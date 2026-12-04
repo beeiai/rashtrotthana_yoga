@@ -67,17 +67,16 @@ if ( ! function_exists( 'rs_get_category_icon_svg' ) ) {
     --color-border: rgba(64, 78, 59, .14);
 }
 
-.rs-activities-page {
-
 .rs-activities-page::before, .rs-activities-page::after { display: none !important; }
 
+.rs-activities-page {
     background: transparent !important;
     background-image: none !important;
     position: relative;
     isolation: isolate;
+    overflow-x: hidden;
     color: var(--color-text);
     font-family: 'Poppins', sans-serif !important;
-     ?>") center top / cover fixed no-repeat !important;
     min-height: 100vh;
     padding-bottom: 5rem;
 }
