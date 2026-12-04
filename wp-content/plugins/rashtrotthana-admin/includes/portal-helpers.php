@@ -262,14 +262,15 @@ function radm_get_user_module_permissions( int $user_id = 0 ): array {
     }
 
     // Check user-level custom override first
-    $custom_modules   = get_user_meta( $user_id, '_radm_allowed_modules', true );
-    $restrict_center  = (bool) get_user_meta( $user_id, '_radm_restrict_center', true );
-    $assigned_centers = get_user_meta( $user_id, '_radm_assigned_centers', true );
+    $has_custom_override = (bool) get_user_meta( $user_id, '_radm_custom_modules_set', true );
+    $custom_modules      = get_user_meta( $user_id, '_radm_allowed_modules', true );
+    $restrict_center     = (bool) get_user_meta( $user_id, '_radm_restrict_center', true );
+    $assigned_centers    = get_user_meta( $user_id, '_radm_assigned_centers', true );
     if ( ! is_array( $assigned_centers ) ) { $assigned_centers = []; }
 
-    if ( is_array( $custom_modules ) ) {
+    if ( is_array( $custom_modules ) && ( $has_custom_override || ! empty( $custom_modules ) ) ) {
         return [
-            'modules'         => $custom_modules,
+            'modules'         => array_values( $custom_modules ),
             'restrict_center' => $restrict_center,
             'centers'         => $assigned_centers,
             'is_super_admin'  => false,
@@ -283,8 +284,8 @@ function radm_get_user_module_permissions( int $user_id = 0 ): array {
     if ( isset( $all_roles[ $primary_role ] ) && ! empty( $all_roles[ $primary_role ]['modules'] ) ) {
         return [
             'modules'         => $all_roles[ $primary_role ]['modules'],
-            'restrict_center' => ! empty( $all_roles[ $primary_role ]['restrict_center'] ),
-            'centers'         => $all_roles[ $primary_role ]['centers'] ?? [],
+            'restrict_center' => $restrict_center || ! empty( $all_roles[ $primary_role ]['restrict_center'] ),
+            'centers'         => ! empty( $assigned_centers ) ? $assigned_centers : ( $all_roles[ $primary_role ]['centers'] ?? [] ),
             'is_super_admin'  => false,
         ];
     }
@@ -293,8 +294,8 @@ function radm_get_user_module_permissions( int $user_id = 0 ): array {
     if ( isset( $role_perms[ $primary_role ] ) && is_array( $role_perms[ $primary_role ] ) ) {
         return [
             'modules'         => $role_perms[ $primary_role ]['modules'] ?? [ 'dashboard' ],
-            'restrict_center' => ! empty( $role_perms[ $primary_role ]['restrict_center'] ),
-            'centers'         => $role_perms[ $primary_role ]['centers'] ?? [],
+            'restrict_center' => $restrict_center || ! empty( $role_perms[ $primary_role ]['restrict_center'] ),
+            'centers'         => ! empty( $assigned_centers ) ? $assigned_centers : ( $role_perms[ $primary_role ]['centers'] ?? [] ),
             'is_super_admin'  => false,
         ];
     }
@@ -345,6 +346,200 @@ function radm_user_can_access_module( string $module_key, int $user_id = 0 ): bo
 }
 
 /**
+ * Returns the authorized landing URL for a user inside the portal.
+ */
+function radm_get_user_home_url( int $user_id = 0 ): string {
+    $perms = radm_get_user_module_permissions( $user_id );
+    if ( ! empty( $perms['is_super_admin'] ) ) {
+        return admin_url( 'admin.php?page=radm-dashboard' );
+    }
+    $all_modules = radm_get_all_modules();
+    $allowed     = $perms['modules'] ?? [];
+    if ( in_array( 'dashboard', $allowed, true ) ) {
+        return admin_url( 'admin.php?page=radm-dashboard' );
+    }
+    foreach ( $all_modules as $mod_key => $item ) {
+        if ( in_array( $mod_key, $allowed, true ) ) {
+            return admin_url( 'admin.php?page=' . $item['slug'] );
+        }
+    }
+    return home_url( '/' );
+}
+
+/**
+ * Returns assigned center names if the user is center-restricted, or null if unrestricted.
+ */
+function radm_get_user_allowed_centers( int $user_id = 0 ): ?array {
+    $perms = radm_get_user_module_permissions( $user_id );
+    if ( ! empty( $perms['is_super_admin'] ) || empty( $perms['restrict_center'] ) ) {
+        return null;
+    }
+    return array_values( array_filter( array_map( 'strval', $perms['centers'] ?? [] ) ) );
+}
+
+/**
+ * Checks whether the current user is permitted to view/manage a specific center name.
+ */
+function radm_user_can_access_center( string $center_name, int $user_id = 0 ): bool {
+    $allowed_centers = radm_get_user_allowed_centers( $user_id );
+    if ( $allowed_centers === null ) {
+        return true;
+    }
+    if ( empty( $allowed_centers ) ) {
+        return false;
+    }
+    $needle = strtolower( trim( $center_name ) );
+    if ( $needle === '' ) {
+        return false;
+    }
+    foreach ( $allowed_centers as $ac ) {
+        $ac_low = strtolower( trim( $ac ) );
+        if ( $ac_low === $needle || strpos( $needle, $ac_low ) !== false || strpos( $ac_low, $needle ) !== false ) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Renders a styled Access Denied notice and exits if user lacks module access.
+ */
+function radm_require_module_access( string $module_key ): void {
+    if ( radm_user_can_access_module( $module_key ) ) {
+        return;
+    }
+    $home_url = radm_get_user_home_url();
+    wp_die(
+        '<div style="font-family:Inter,sans-serif;text-align:center;padding:56px 24px;max-width:480px;margin:40px auto;background:#fff;border:1px solid #e2e8f0;border-radius:14px;box-shadow:0 10px 25px rgba(0,0,0,0.06);">'
+        . '<div style="width:52px;height:52px;border-radius:50%;background:#fee2e2;color:#dc2626;display:flex;align-items:center;justify-content:center;margin:0 auto 16px;font-size:22px;font-weight:700;">!</div>'
+        . '<h2 style="margin:0 0 8px;color:#0f172a;font-size:20px;">Access Restricted</h2>'
+        . '<p style="margin:0 0 20px;color:#64748b;font-size:14px;line-height:1.5;">You do not have permission to access this module. Please contact your Super Administrator if you need access.</p>'
+        . '<a href="' . esc_url( $home_url ) . '" style="display:inline-block;padding:10px 20px;background:#EA580C;color:#fff;border-radius:8px;font-weight:600;font-size:13.5px;text-decoration:none;">&larr; Go to Authorized Dashboard</a>'
+        . '</div>',
+        'Access Restricted',
+        [ 'response' => 403 ]
+    );
+}
+
+/**
+ * Resolve an event's registration settings cleanly and consistently.
+ *
+ * @return array{registration_type:string, registration_link:string, use_google_form:int}
+ */
+function radm_get_event_registration_settings( int $event_id ): array {
+    $raw_type = (string) get_post_meta( $event_id, '_ry_registration_type', true );
+    $raw_link = trim( (string) get_post_meta( $event_id, '_ry_registration_link', true ) );
+    if ( $raw_link === '' ) {
+        $raw_link = trim( (string) get_post_meta( $event_id, '_ry_google_form_url', true ) );
+    }
+    $use_gf_flag = get_post_meta( $event_id, '_ry_use_google_form', true );
+
+    if ( $raw_type === 'internal' ) {
+        return [
+            'registration_type' => 'internal',
+            'registration_link' => '',
+            'use_google_form'   => 0,
+        ];
+    }
+
+    if ( $raw_type === 'external' ) {
+        return [
+            'registration_type' => 'external',
+            'registration_link' => $raw_link,
+            'use_google_form'   => 1,
+        ];
+    }
+
+    // Backward-compatible resolution for events saved before _ry_registration_type existed.
+    $is_external = ( $raw_link !== '' && ( $use_gf_flag === '' || (int) $use_gf_flag === 1 ) );
+    return [
+        'registration_type' => $is_external ? 'external' : 'internal',
+        'registration_link' => $is_external ? $raw_link : '',
+        'use_google_form'   => $is_external ? 1 : 0,
+    ];
+}
+
+/**
+ * Validate an external registration URL cleanly.
+ *
+ * @return string|\WP_Error Sanitized URL string on success, WP_Error on failure.
+ */
+function radm_validate_external_registration_url( string $raw_link ) {
+    $raw_link = trim( $raw_link );
+    if ( $raw_link === '' || ! preg_match( '#^https?://#i', $raw_link ) ) {
+        return new \WP_Error(
+            'invalid_registration_url',
+            'Please enter a valid external registration URL starting with http:// or https://.'
+        );
+    }
+
+    $clean_link = esc_url_raw( $raw_link );
+    $host       = (string) wp_parse_url( $clean_link, PHP_URL_HOST );
+    if (
+        $clean_link === ''
+        || ! filter_var( $clean_link, FILTER_VALIDATE_URL )
+        || $host === ''
+        || ( strpos( $host, '.' ) === false && strtolower( $host ) !== 'localhost' )
+    ) {
+        return new \WP_Error(
+            'invalid_registration_url',
+            'Please enter a valid external registration URL starting with http:// or https://.'
+        );
+    }
+
+    return $clean_link;
+}
+
+/**
+ * Validate and persist an event's Registration Type and optional External URL.
+ * Keeps Internal Registration and External Registration strictly separate.
+ *
+ * @return array{registration_type:string, registration_link:string, use_google_form:int}|\WP_Error
+ */
+function radm_save_event_registration_meta( int $post_id, array $source ) {
+    $raw_link = trim( (string) ( $source['registration_link'] ?? ( $source['google_form_url'] ?? '' ) ) );
+
+    if ( isset( $source['registration_type'] ) ) {
+        $reg_type = sanitize_key( (string) $source['registration_type'] ) === 'external' ? 'external' : 'internal';
+    } else {
+        $use_gf   = ! empty( $source['use_google_form'] );
+        $reg_type = ( $raw_link !== '' || $use_gf ) ? 'external' : 'internal';
+    }
+
+    if ( $reg_type === 'external' ) {
+        $clean_link = radm_validate_external_registration_url( $raw_link );
+        if ( is_wp_error( $clean_link ) ) {
+            return $clean_link;
+        }
+
+        update_post_meta( $post_id, '_ry_registration_type', 'external' );
+        update_post_meta( $post_id, '_ry_use_google_form', 1 );
+        update_post_meta( $post_id, '_ry_registration_link', $clean_link );
+        update_post_meta( $post_id, '_ry_google_form_url', $clean_link );
+        update_post_meta( $post_id, '_ry_requires_registration', 1 );
+
+        return [
+            'registration_type' => 'external',
+            'registration_link' => $clean_link,
+            'use_google_form'   => 1,
+        ];
+    }
+
+    // Internal Registration: clear any external URL so only the built-in form is active.
+    update_post_meta( $post_id, '_ry_registration_type', 'internal' );
+    update_post_meta( $post_id, '_ry_use_google_form', 0 );
+    update_post_meta( $post_id, '_ry_registration_link', '' );
+    update_post_meta( $post_id, '_ry_google_form_url', '' );
+    update_post_meta( $post_id, '_ry_requires_registration', 1 );
+
+    return [
+        'registration_type' => 'internal',
+        'registration_link' => '',
+        'use_google_form'   => 0,
+    ];
+}
+
+/**
  * Outputs the full portal shell: sidebar + header + opens .radm-content.
  * Call radm_portal_footer() to close it.
  */
@@ -352,15 +547,19 @@ function radm_portal_header( string $page_title, string $page_subtitle ): void {
     $all_modules = radm_get_all_modules();
     $perms       = radm_get_user_module_permissions();
     $allowed     = $perms['modules'] ?? [];
-
-    // Ensure dashboard is included if user has any access
-    if ( ! empty( $allowed ) && ! in_array( 'dashboard', $allowed, true ) ) {
-        array_unshift( $allowed, 'dashboard' );
-    }
+    $portal_home = radm_get_user_home_url();
 
     $current_page = sanitize_key( $_GET['page'] ?? 'radm-dashboard' );
     $current_screen_id = get_current_screen() ? get_current_screen()->id : '';
     ?>
+<script>
+window.RADMConfig = window.RADMConfig || {
+    ajaxUrl: <?php echo wp_json_encode( admin_url( 'admin-ajax.php' ) ); ?>,
+    nonce:   <?php echo wp_json_encode( wp_create_nonce( 'radm_nonce' ) ); ?>,
+    page:    <?php echo wp_json_encode( $current_page ); ?>,
+    user:    <?php echo wp_json_encode( wp_get_current_user()->display_name ); ?>
+};
+</script>
 <div class="radm-portal">
 
     <!-- ░░ SIDEBAR ░░ -->
@@ -371,7 +570,7 @@ function radm_portal_header( string $page_title, string $page_subtitle ): void {
         $theme_logo   = get_template_directory_uri() . '/assets/images/rashtrotthana-group-logo.png';
         $display_logo = ! empty( $org_logo_url ) ? $org_logo_url : $theme_logo;
         ?>
-        <a href="<?php echo esc_url( admin_url( 'admin.php?page=radm-dashboard' ) ); ?>" class="radm-logo" style="padding: 16px 18px; display: flex; align-items: center; justify-content: center; min-height: 64px; background: #ffffff;">
+        <a href="<?php echo esc_url( $portal_home ); ?>" class="radm-logo" style="padding: 16px 18px; display: flex; align-items: center; justify-content: center; min-height: 64px; background: #ffffff;">
             <img src="<?php echo esc_url( $display_logo ); ?>" alt="Rashtrotthana Yoga" style="max-height: 44px; max-width: 100%; object-fit: contain;" />
         </a>
 
@@ -459,16 +658,18 @@ function radm_portal_header( string $page_title, string $page_subtitle ): void {
                     </svg>
                     <span class="radm-notif-dot"></span>
                 </button>
-                <div class="radm-user-pill">
+                <div class="radm-user-pill" style="position:relative;">
                     <div class="radm-user-avatar" id="radm-user-avatar">
                         <?php echo esc_html( strtoupper( substr( wp_get_current_user()->display_name ?: 'A', 0, 1 ) ) ); ?>
                     </div>
                     <span id="radm-user-name"><?php echo esc_html( wp_get_current_user()->display_name ?: 'Admin' ); ?></span>
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
-                         stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                        <polyline points="6 9 12 15 18 9"/>
-                    </svg>
                 </div>
+                <a href="<?php echo esc_url( wp_logout_url( wp_login_url() ) ); ?>" class="radm-btn radm-btn-outline radm-btn-sm" title="Sign Out" style="display:inline-flex; align-items:center; gap:5px; font-size:12px; padding:6px 12px; text-decoration:none;">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14">
+                        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
+                    </svg>
+                    Logout
+                </a>
             </div>
         </header>
 

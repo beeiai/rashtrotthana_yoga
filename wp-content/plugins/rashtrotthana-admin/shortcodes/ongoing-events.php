@@ -161,14 +161,19 @@ function ry_ongoing_events_shortcode() {
                     $event_date    = get_post_meta( $event->ID, '_ry_event_date', true );
                     $reg_last_date = get_post_meta( $event->ID, '_ry_reg_last_date', true );
                     $centers       = get_post_meta( $event->ID, '_ry_event_centers', true );
-                    $use_gf        = get_post_meta( $event->ID, '_ry_use_google_form', true );
-                    $gf_url        = get_post_meta( $event->ID, '_ry_google_form_url', true );
+                    $reg_cfg       = function_exists( 'radm_get_event_registration_settings' )
+                                     ? radm_get_event_registration_settings( $event->ID )
+                                     : [
+                                         'registration_type' => ( (string) get_post_meta( $event->ID, '_ry_registration_type', true ) === 'external' || get_post_meta( $event->ID, '_ry_use_google_form', true ) ) ? 'external' : 'internal',
+                                         'registration_link' => (string) ( get_post_meta( $event->ID, '_ry_registration_link', true ) ?: get_post_meta( $event->ID, '_ry_google_form_url', true ) ),
+                                     ];
+                    $is_external   = ( $reg_cfg['registration_type'] === 'external' && ! empty( $reg_cfg['registration_link'] ) );
                     
                     $center_names = is_array( $centers ) ? array_map('ucwords', array_map('str_replace', array_fill(0, count($centers), '-'), array_fill(0, count($centers), ' '), $centers)) : [];
                     $center_text  = !empty( $center_names ) ? implode(', ', $center_names) : 'Multiple Centers';
                     
-                    $link_url = ( $use_gf && $gf_url ) ? esc_url( $gf_url ) : '#';
-                    $link_target = ( $use_gf && $gf_url ) ? '_blank' : '_self';
+                    $link_url    = $is_external ? esc_url( $reg_cfg['registration_link'] ) : esc_url( home_url( '/events/' ) );
+                    $link_target = $is_external ? '_blank' : '_self';
                 ?>
                 <tr>
                     <td class="ry-event-title-cell" data-label="Event Details">
@@ -186,12 +191,12 @@ function ry_ongoing_events_shortcode() {
                         <?php echo $reg_last_date ? date( 'd M Y', strtotime( $reg_last_date ) ) : 'Open Until Full'; ?>
                     </td>
                     <td data-label="Action" style="text-align:right; white-space:nowrap;">
-                        <?php if ( $use_gf && $gf_url ) : ?>
+                        <?php if ( $is_external ) : ?>
                             <a href="<?php echo $link_url; ?>" target="<?php echo $link_target; ?>" class="ry-register-btn" rel="noopener noreferrer">
-                                Register Here &nbsp;↗
+                                Register Now &nbsp;↗
                             </a>
                         <?php else : ?>
-                            <a href="#" class="ry-register-btn" onclick="alert('Internal registration form opening...'); return false;">
+                            <a href="<?php echo $link_url; ?>" class="ry-register-btn">
                                 Register Now &nbsp;→
                             </a>
                         <?php endif; ?>

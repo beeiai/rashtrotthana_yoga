@@ -8,22 +8,30 @@
 
 function rs_get_centers( $zone_slug = '' ) {
     $args = array(
-        'post_type'      => 'rs_center',
+        'post_type'      => array( 'rs_center', 'center' ),
         'posts_per_page' => -1,
         'post_status'    => 'publish',
+        'orderby'        => 'title',
+        'order'          => 'ASC',
     );
     $posts = get_posts( $args );
     $centers = array();
 
     foreach ( $posts as $p ) {
-        $zone = get_field('zone', $p->ID) ?: 'South Bengaluru';
+        $zone = get_field('zone', $p->ID) ?: ( get_post_meta($p->ID, 'zone', true) ?: 'South Bengaluru' );
         $z_slug = strtolower(explode(' ', $zone)[0]);
         
         if ( $zone_slug && $z_slug !== $zone_slug ) continue;
 
         $programs = [];
         $activity_details = [];
-                $prog_rows = get_field('programs', $p->ID);
+        $prog_rows = get_field('programs', $p->ID);
+        if ( empty( $prog_rows ) ) {
+            $raw_prog = get_post_meta( $p->ID, 'programs', true );
+            if ( ! empty( $raw_prog ) ) {
+                $prog_rows = maybe_unserialize( $raw_prog );
+            }
+        }
         if ( is_numeric($prog_rows) || is_string($prog_rows) ) {
             $count = intval($prog_rows);
             $prog_rows = [];
@@ -40,9 +48,14 @@ function rs_get_centers( $zone_slug = '' ) {
         }
         if (is_array($prog_rows)) {
             foreach ($prog_rows as $row) {
-                $programs[] = $row['program_name'];
+                if ( is_string( $row ) ) {
+                    $row = [ 'program_name' => $row ];
+                }
+                $p_name = ! empty( $row['program_name'] ) ? $row['program_name'] : ( ! empty( $row['name'] ) ? $row['name'] : '' );
+                if ( ! $p_name ) continue;
+                $programs[] = $p_name;
                 $activity_details[] = array(
-                    'name' => $row['program_name'],
+                    'name' => $p_name,
                     'badge' => !empty($row['badge']) ? $row['badge'] : 'Regular Batch',
                     'days' => !empty($row['days']) ? $row['days'] : 'As per schedule',
                     'timings' => !empty($row['timings']) ? $row['timings'] : '',
@@ -53,7 +66,13 @@ function rs_get_centers( $zone_slug = '' ) {
         }
         
         $features = [];
-                $feat_rows = get_field('features', $p->ID);
+        $feat_rows = get_field('features', $p->ID);
+        if ( empty( $feat_rows ) ) {
+            $raw_feat = get_post_meta( $p->ID, 'features', true );
+            if ( ! empty( $raw_feat ) ) {
+                $feat_rows = maybe_unserialize( $raw_feat );
+            }
+        }
         if ( is_numeric($feat_rows) || is_string($feat_rows) ) {
             $count = intval($feat_rows);
             $feat_rows = [];
@@ -65,7 +84,11 @@ function rs_get_centers( $zone_slug = '' ) {
         }
         if (is_array($feat_rows)) {
             foreach ($feat_rows as $row) {
-                $features[] = $row['feature_name'];
+                if ( is_string( $row ) ) {
+                    $features[] = $row;
+                } elseif ( ! empty( $row['feature_name'] ) ) {
+                    $features[] = $row['feature_name'];
+                }
             }
         }
 
@@ -98,10 +121,10 @@ function rs_get_centers( $zone_slug = '' ) {
         }
         $lat = floatval($lat ?: 12.9716);
         $lng = floatval($lng ?: 77.5946);
-        $hours = get_field('hours', $p->ID) ?: 'Please refer to batch timings';
-        $phone = get_field('phone', $p->ID) ?: '';
-        $email = get_field('email', $p->ID) ?: 'info@rashtrotthana.org';
-        $area = get_field('area', $p->ID) ?: '';
+        $hours = get_field('hours', $p->ID) ?: (get_post_meta($p->ID, 'hours', true) ?: 'Please refer to batch timings');
+        $phone = get_field('phone', $p->ID) ?: (get_post_meta($p->ID, 'phone', true) ?: '');
+        $email = get_field('email', $p->ID) ?: (get_post_meta($p->ID, 'email', true) ?: 'info@rashtrotthana.org');
+        $area = get_field('area', $p->ID) ?: (get_post_meta($p->ID, 'area', true) ?: '');
 
         $upload_dir = wp_upload_dir();
         $fallback_images = array(
@@ -274,20 +297,30 @@ function rs_get_centers( $zone_slug = '' ) {
             'linktree_url' => $lt_url,
         );
     }
+    if ( empty( $centers ) ) {
+        require get_template_directory() . '/data/centers-data.php';
+        if ( ! empty( $centers_dataset ) ) {
+            return $centers_dataset;
+        }
+    }
     return $centers;
 }
 
 function rs_get_flagship_centers() {
     $centers = rs_get_centers();
-    return array_values( array_filter( $centers, function($c) {
+    $hq = array_values( array_filter( $centers, function($c) {
         return !empty($c['is_hq']);
     }));
+    if ( empty( $hq ) && ! empty( $centers ) ) {
+        return array_slice( $centers, 0, 4 );
+    }
+    return $hq;
 }
 
 function rs_get_faqs() {
     $posts = get_posts( array(
-        'post_type'      => 'faq',
-        'posts_per_page' => 4,
+        'post_type'      => array( 'faq', 'rs_faq' ),
+        'posts_per_page' => -1,
         'post_status'    => 'publish',
         'orderby'        => 'ID',
         'order'          => 'ASC',
@@ -298,6 +331,10 @@ function rs_get_faqs() {
             'q' => $p->post_title,
             'a' => trim( strip_tags( $p->post_content ) )
         );
+    }
+    if ( empty( $faqs ) ) {
+        require get_template_directory() . '/data/contact-data.php';
+        return ! empty( $faqs_dataset ) ? $faqs_dataset : array();
     }
     return $faqs;
 }
@@ -378,7 +415,7 @@ function rs_get_activity_categories() {
 
         // Query sub-activities for this category
         $activities = get_posts( array(
-            'post_type'      => 'activity',
+            'post_type'      => array( 'activity', 'rs_activity' ),
             'posts_per_page' => -1,
             'post_status'    => 'publish',
             'orderby'        => 'menu_order title',
@@ -425,6 +462,20 @@ function rs_get_activity_categories() {
                 'eligibility'       => $eligibility,
                 'registration_open' => $is_reg_open,
             );
+        }
+
+        if ( empty( $cat_data['items'] ) ) {
+            static $fallback_cats = null;
+            if ( $fallback_cats === null ) {
+                require get_template_directory() . '/data/activities-data.php';
+                $fallback_cats = isset( $activity_categories ) ? $activity_categories : array();
+            }
+            foreach ( $fallback_cats as $fc ) {
+                if ( ( isset( $fc['slug'] ) && $fc['slug'] === $slug ) && ! empty( $fc['items'] ) ) {
+                    $cat_data['items'] = $fc['items'];
+                    break;
+                }
+            }
         }
 
         $categories[] = $cat_data;
@@ -555,17 +606,52 @@ add_action( 'wp_ajax_nopriv_rs_submit_event_registration', 'rs_handle_event_regi
 function rs_handle_event_registration() {
     check_ajax_referer( 'rs_event_reg_nonce', 'nonce' );
 
-    $event_id = absint( $_POST['event_id'] ?? 0 );
-    $name     = sanitize_text_field( $_POST['name'] ?? '' );
-    $phone    = sanitize_text_field( $_POST['phone'] ?? '' );
-    $email    = sanitize_email( $_POST['email'] ?? '' );
-    $center   = sanitize_text_field( $_POST['center'] ?? '' );
+    $raw_event_id = sanitize_text_field( wp_unslash( $_POST['event_id'] ?? '' ) );
+    $event_id     = 0;
+    $event_post   = null;
+
+    if ( is_numeric( $raw_event_id ) && absint( $raw_event_id ) > 0 ) {
+        $event_id   = absint( $raw_event_id );
+        $event_post = get_post( $event_id );
+    } elseif ( ! empty( $raw_event_id ) ) {
+        $event_post = get_page_by_path( sanitize_title( $raw_event_id ), OBJECT, array( 'event', 'rs_event' ) );
+        if ( ! $event_post ) {
+            $matched = get_posts( array(
+                'name'           => $raw_event_id,
+                'post_type'      => array( 'event', 'rs_event' ),
+                'post_status'    => 'publish',
+                'posts_per_page' => 1,
+            ) );
+            if ( ! empty( $matched ) ) {
+                $event_post = $matched[0];
+            }
+        }
+        if ( $event_post ) {
+            $event_id = $event_post->ID;
+        }
+    }
+
+    $name     = sanitize_text_field( wp_unslash( $_POST['name'] ?? '' ) );
+    $phone    = sanitize_text_field( wp_unslash( $_POST['phone'] ?? '' ) );
+    $email    = sanitize_email( wp_unslash( $_POST['email'] ?? '' ) );
+    $center   = sanitize_text_field( wp_unslash( $_POST['center'] ?? '' ) );
 
     if ( empty( $name ) || empty( $phone ) || empty( $event_id ) ) {
         wp_send_json_error( array( 'message' => 'Please provide your Full Name, Phone Number, and select an Event.' ) );
     }
 
-    $event_post  = get_post( $event_id );
+    if ( ! $event_post ) {
+        $event_post = get_post( $event_id );
+    }
+    if ( $event_post ) {
+        $ev_reg_type = (string) get_post_meta( $event_id, '_ry_registration_type', true );
+        $ev_reg_link = trim( (string) ( get_post_meta( $event_id, '_ry_registration_link', true ) ?: get_post_meta( $event_id, '_ry_google_form_url', true ) ) );
+        $ev_use_gf   = get_post_meta( $event_id, '_ry_use_google_form', true );
+        $is_external = ( $ev_reg_type === 'external' ) || ( $ev_reg_type !== 'internal' && $ev_reg_link !== '' && ( $ev_use_gf === '' || (int) $ev_use_gf === 1 ) );
+        if ( $is_external ) {
+            wp_send_json_error( array( 'message' => 'This event uses external registration. Please register using the external registration link.' ), 400 );
+        }
+    }
     $event_title = $event_post ? $event_post->post_title : 'Special Event';
 
     global $wpdb;
@@ -638,7 +724,7 @@ function rs_handle_event_registration() {
 // ── Events ───────────────────────────────────────────────────────────────────
 
 function rs_get_events( $type = '' ) {
-    $posts = get_posts( array('post_type' => 'event', 'posts_per_page' => -1, 'post_status' => 'publish', 'orderby' => 'date', 'order' => 'ASC') );
+    $posts = get_posts( array('post_type' => array( 'event', 'rs_event' ), 'posts_per_page' => -1, 'post_status' => 'publish', 'orderby' => 'date', 'order' => 'ASC') );
     $events = array();
     foreach ( $posts as $p ) {
         $date_iso = get_field('event_date', $p->ID) ?: get_post_meta($p->ID, '_ry_event_date', true);
@@ -673,14 +759,36 @@ function rs_get_events( $type = '' ) {
             continue;
         }
 
-        $category = get_post_meta($p->ID, '_ry_event_category', true) ?: (get_field('event_category', $p->ID) ?: 'Special Event');
-        $reg_status = get_field('registration_status', $p->ID) ?: get_post_meta($p->ID, '_ry_registration_status', true);
+        $category      = get_post_meta($p->ID, '_ry_event_category', true) ?: (get_field('event_category', $p->ID) ?: 'Special Event');
+        $reg_open_meta = get_post_meta($p->ID, '_ry_registration_open', true);
+        $reg_status    = get_field('registration_status', $p->ID) ?: get_post_meta($p->ID, '_ry_registration_status', true);
         if (!$reg_status) {
-            $reg_status = ($is_past || $e_type === 'past') ? 'closed' : 'open';
+            if ($reg_open_meta === '0' || $reg_open_meta === 0 || $is_past || $e_type === 'past') {
+                $reg_status = 'closed';
+            } else {
+                $reg_status = 'open';
+            }
         }
+        $raw_reg_type = (string) get_post_meta($p->ID, '_ry_registration_type', true);
+        $raw_reg_link = trim((string) (
+            get_post_meta($p->ID, '_ry_registration_link', true)
+            ?: (get_post_meta($p->ID, '_ry_google_form_url', true)
+            ?: (get_field('registration_link', $p->ID) ?: ''))
+        ));
+        $use_gf_flag  = get_post_meta($p->ID, '_ry_use_google_form', true);
+
+        if ($raw_reg_type === 'internal') {
+            $reg_type = 'internal';
+        } elseif ($raw_reg_type === 'external') {
+            $reg_type = ($raw_reg_link !== '') ? 'external' : 'internal';
+        } else {
+            $reg_type = ($raw_reg_link !== '' && ($use_gf_flag === '' || (int) $use_gf_flag === 1)) ? 'external' : 'internal';
+        }
+        $reg_link = ($reg_type === 'external' && $raw_reg_link !== '') ? esc_url_raw($raw_reg_link) : '';
 
         $events[] = array(
-            'id' => $p->post_name,
+            'id' => $p->post_name ?: (string) $p->ID,
+            'post_id' => $p->ID,
             'day' => date('d', $ts),
             'month' => date('M', $ts),
             'year' => date('Y', $ts),
@@ -698,9 +806,18 @@ function rs_get_events( $type = '' ) {
             'full_text' => wpautop($p->post_content),
             'fee' => get_field('event_fee', $p->ID) ?: (get_post_meta($p->ID, '_ry_event_fee', true) ?: 'Free'),
             'registration_status' => $reg_status,
+            'registration_type' => $reg_type,
+            'registration_link' => $reg_link,
         );
     }
     
+    if ( empty( $events ) ) {
+        require get_template_directory() . '/data/events-data.php';
+        if ( ! empty( $events_dataset ) ) {
+            return $events_dataset;
+        }
+    }
+
     return $events;
 }
 
@@ -743,32 +860,28 @@ function rs_format_youtube_embed( $url ) {
 }
 
 function rs_get_gallery_albums() {
-    static $cached = null;
-    if ( $cached !== null ) {
-        return $cached;
-    }
-
     $db_albums = get_posts( array(
         'post_type'      => 'rs_gallery_album',
         'post_status'    => 'publish',
         'posts_per_page' => -1,
-        'orderby'        => 'menu_order date',
+        'orderby'        => 'date',
         'order'          => 'DESC',
     ) );
 
     if ( ! empty( $db_albums ) ) {
         $albums = array();
         foreach ( $db_albums as $p ) {
-            $date     = get_post_meta( $p->ID, '_rs_album_date', true ) ?: get_the_date( 'F j, Y', $p );
-            $venue    = get_post_meta( $p->ID, '_rs_album_venue', true ) ?: 'Bengaluru';
-            $category = get_post_meta( $p->ID, '_rs_album_category', true ) ?: 'Special Event';
-            $cat_slug = sanitize_title( $category );
-            $desc     = $p->post_excerpt ?: wp_strip_all_tags( $p->post_content );
+            $raw_date = trim( (string) get_post_meta( $p->ID, '_rs_album_date', true ) );
+            if ( ! $raw_date ) {
+                $raw_date = get_the_date( 'F j, Y', $p );
+            }
+            $ts       = strtotime( $raw_date );
+            $date_fmt = $ts ? date( 'M j, Y', $ts ) : $raw_date;
+            $sort_ts  = $ts ?: strtotime( $p->post_date );
 
-            // Cover Image
             $cover_url = get_the_post_thumbnail_url( $p->ID, 'large' );
 
-            // Photos
+            // Photos stored in _rs_album_photos
             $photos_raw = get_post_meta( $p->ID, '_rs_album_photos', true );
             $photo_ids  = array();
             if ( is_string( $photos_raw ) && ! empty( $photos_raw ) ) {
@@ -780,32 +893,77 @@ function rs_get_gallery_albums() {
             } elseif ( is_array( $photos_raw ) ) {
                 $photo_ids = $photos_raw;
             }
+            $photo_ids = array_values( array_unique( array_filter( array_map( 'intval', $photo_ids ) ) ) );
 
-            // Fallback: check attachments where post_parent = $p->ID
-            if ( empty( $photo_ids ) ) {
-                $attached = get_posts( array(
-                    'post_type'      => 'attachment',
-                    'post_mime_type' => 'image',
-                    'post_parent'    => $p->ID,
-                    'posts_per_page' => 100,
-                    'fields'         => 'ids',
-                ) );
-                if ( ! empty( $attached ) ) {
-                    $photo_ids = $attached;
+            // Direct child image attachments on album post
+            $attached = get_posts( array(
+                'post_type'      => 'attachment',
+                'post_mime_type' => 'image',
+                'post_parent'    => $p->ID,
+                'posts_per_page' => 200,
+                'fields'         => 'ids',
+                'orderby'        => 'menu_order ID',
+                'order'          => 'ASC',
+            ) );
+            foreach ( $attached as $att_pid ) {
+                $att_pid = (int) $att_pid;
+                if ( $att_pid > 0 && ! in_array( $att_pid, $photo_ids, true ) ) {
+                    $photo_ids[] = $att_pid;
                 }
             }
 
-            $photos = array();
+            $photos    = array();
+            $seen_att  = array();
+            $seen_urls = array();
             foreach ( $photo_ids as $pid ) {
                 $img_url = wp_get_attachment_image_url( $pid, 'large' ) ?: wp_get_attachment_url( $pid );
-                if ( ! $img_url ) {
+                if ( ! $img_url || in_array( $img_url, $seen_urls, true ) ) {
                     continue;
                 }
+                $seen_att[ $pid ] = true;
+                $seen_urls[]      = $img_url;
                 $photos[] = array(
-                    'id'      => $pid,
-                    'title'   => get_the_title( $pid ),
-                    'url'     => $img_url,
-                    'caption' => wp_get_attachment_caption( $pid ) ?: get_the_title( $pid ),
+                    'id'    => $pid,
+                    'title' => get_the_title( $pid ) ?: html_entity_decode( $p->post_title, ENT_QUOTES, 'UTF-8' ),
+                    'url'   => $img_url,
+                );
+            }
+
+            // Preserve any legacy ry_gallery image items linked to this album
+            $linked_items = get_posts( array(
+                'post_type'      => 'ry_gallery',
+                'post_status'    => 'publish',
+                'posts_per_page' => 200,
+                'meta_query'     => array(
+                    'relation' => 'OR',
+                    array( 'key' => '_ry_gallery_album_id', 'value' => $p->ID ),
+                    array( 'key' => '_ry_gallery_album_ids', 'value' => '"' . $p->ID . '"', 'compare' => 'LIKE' ),
+                    array( 'key' => '_ry_gallery_album_ids', 'value' => '[' . $p->ID . ',', 'compare' => 'LIKE' ),
+                    array( 'key' => '_ry_gallery_album_ids', 'value' => ',' . $p->ID . ',', 'compare' => 'LIKE' ),
+                    array( 'key' => '_ry_gallery_album_ids', 'value' => ',' . $p->ID . ']', 'compare' => 'LIKE' ),
+                    array( 'key' => '_ry_gallery_album_ids', 'value' => '[' . $p->ID . ']', 'compare' => '=' ),
+                ),
+            ) );
+            foreach ( $linked_items as $li ) {
+                if ( get_post_meta( $li->ID, '_ry_gallery_type', true ) === 'video' ) {
+                    continue;
+                }
+                $att_id  = (int) get_post_thumbnail_id( $li->ID );
+                if ( $att_id > 0 && isset( $seen_att[ $att_id ] ) ) {
+                    continue;
+                }
+                $img_url = $att_id ? ( wp_get_attachment_image_url( $att_id, 'large' ) ?: wp_get_attachment_url( $att_id ) ) : '';
+                if ( ! $img_url ) {
+                    $img_url = get_post_meta( $li->ID, '_ry_gallery_image_url', true );
+                }
+                if ( ! $img_url || in_array( $img_url, $seen_urls, true ) ) {
+                    continue;
+                }
+                $seen_urls[] = $img_url;
+                $photos[] = array(
+                    'id'    => $att_id ?: $li->ID,
+                    'title' => html_entity_decode( $li->post_title, ENT_QUOTES, 'UTF-8' ),
+                    'url'   => $img_url,
                 );
             }
 
@@ -813,52 +971,26 @@ function rs_get_gallery_albums() {
                 $cover_url = $photos[0]['url'];
             }
 
-            // Videos
-            $videos_raw = get_post_meta( $p->ID, '_rs_album_videos', true );
-            $videos     = array();
-            if ( is_string( $videos_raw ) && ! empty( $videos_raw ) ) {
-                $videos = json_decode( $videos_raw, true ) ?: array();
-            } elseif ( is_array( $videos_raw ) ) {
-                $videos = $videos_raw;
-            }
-
-            foreach ( $videos as &$vid ) {
-                $v_url = isset( $vid['url'] ) ? $vid['url'] : ( isset( $vid['embed_url'] ) ? $vid['embed_url'] : '' );
-                $vid['embed_url'] = rs_format_youtube_embed( $v_url );
-                if ( empty( $vid['duration'] ) && ! empty( $vid['subtitle'] ) ) {
-                    $vid['duration'] = $vid['subtitle'];
-                }
-                if ( empty( $vid['subtitle'] ) ) {
-                    $vid['subtitle'] = 'Event Highlights';
-                }
-                if ( empty( $vid['thumb'] ) ) {
-                    $vid['thumb'] = $cover_url ?: ( ! empty( $photos ) ? $photos[0]['url'] : '' );
-                }
-            }
-            unset( $vid );
-
             $albums[] = array(
-                'id'            => $p->post_name,
-                'title'         => $p->post_title,
-                'category'      => $category,
-                'category_slug' => $cat_slug,
-                'date'          => $date,
-                'venue'         => $venue,
-                'desc'          => $desc,
-                'cover_image'   => $cover_url ?: get_template_directory_uri() . '/assets/images/watercolor-bg.jpg',
-                'photos'        => $photos,
-                'videos'        => $videos,
+                'id'          => $p->post_name ?: ( 'album-' . $p->ID ),
+                'post_id'     => (int) $p->ID,
+                'title'       => html_entity_decode( $p->post_title, ENT_QUOTES, 'UTF-8' ),
+                'date'        => $date_fmt,
+                'sort_ts'     => $sort_ts,
+                'cover_image' => $cover_url ?: get_template_directory_uri() . '/assets/images/mandala-bg.jpg',
+                'photo_count' => count( $photos ),
+                'photos'      => $photos,
             );
         }
 
-        $cached = $albums;
-        return $cached;
+        usort( $albums, function ( $a, $b ) {
+            return (int) ( $b['sort_ts'] ?? 0 ) <=> (int) ( $a['sort_ts'] ?? 0 );
+        } );
+
+        return $albums;
     }
 
-    // Load from static data file as fallback if no DB albums exist
-    require get_template_directory() . '/data/gallery-data.php';
-    $cached = isset( $gallery_events ) ? $gallery_events : array();
-    return $cached;
+    return array();
 }
 
 /**
@@ -914,9 +1046,48 @@ function rs_get_home_gallery_images( $limit = 12 ) {
 function rs_get_homepage_data() {
     require get_template_directory() . '/data/homepage-data.php';
 
+    // Build dynamic center cards directly from database centers
+    $db_centers = rs_get_centers();
+    $center_cards = array();
+    if ( ! empty( $db_centers ) ) {
+        foreach ( $db_centers as $idx => $c ) {
+            $center_cards[] = array(
+                'name'        => $c['name'],
+                'slug'        => $c['id'],
+                'area'        => $c['area'],
+                'image'       => $c['image'],
+                'timing'      => ! empty( $c['timing_label'] ) ? $c['timing_label'] : 'Morning & Evening',
+                'programs'    => ! empty( $c['programs'] ) ? $c['programs'] : array( 'General Yoga', 'Pranayama' ),
+                'phone'       => $c['phone'],
+                'address'     => $c['address'],
+                'is_default'  => ( $idx < 4 ),
+            );
+        }
+    } else {
+        $center_cards = $rs_home_center_cards;
+    }
+
+    // Build dynamic activities if categories exist
+    $db_cats = rs_get_activity_categories();
+    $activities_list = array();
+    if ( ! empty( $db_cats ) ) {
+        foreach ( $db_cats as $cat ) {
+            $activities_list[] = array(
+                'name'  => $cat['title'],
+                'slug'  => $cat['slug'],
+                'desc'  => $cat['text'],
+                'image' => $cat['image'],
+                'link'  => home_url( '/activities/#' . $cat['slug'] ),
+            );
+        }
+    }
+    if ( empty( $activities_list ) ) {
+        $activities_list = isset( $rs_home_activities ) ? $rs_home_activities : array();
+    }
+
     return array(
-        'activities'         => isset( $rs_home_activities ) ? $rs_home_activities : array(),
-        'center_cards'       => $rs_home_center_cards,
+        'activities'         => $activities_list,
+        'center_cards'       => $center_cards,
         'stats'              => $rs_home_stats,
         'values'             => $rs_home_values,
         'founder'            => $rs_home_founder,

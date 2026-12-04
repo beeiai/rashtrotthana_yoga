@@ -49,12 +49,12 @@ $all_roles   = radm_get_all_roles();
     <div class="radm-page-controls" style="display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 20px; flex-wrap: wrap;">
         <div style="display: flex; gap: 12px; align-items: center; flex: 1; min-width: 280px;">
             <div class="radm-search-wrap" style="position: relative; width: 100%; max-width: 320px;">
-                <input type="text" id="radm-users-search" class="radm-input" placeholder="Search staff name or email..." style="padding-left: 36px;" />
+                <input type="text" id="radm-roles-users-search" class="radm-input" placeholder="Search staff name or email..." style="padding-left: 36px;" />
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16" style="position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--radm-text-muted);">
                     <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
                 </svg>
             </div>
-            <select id="radm-users-role-filter" class="radm-select" style="max-width: 200px;">
+            <select id="radm-roles-filter-select" class="radm-select" style="max-width: 200px;">
                 <option value="">All Roles</option>
                 <?php foreach ( $all_roles as $r_slug => $r_info ) : ?>
                     <option value="<?php echo esc_attr( $r_slug ); ?>"><?php echo esc_html( $r_info['name'] ); ?></option>
@@ -86,7 +86,7 @@ $all_roles   = radm_get_all_roles();
                         <th style="width: 130px; text-align: right;">Action</th>
                     </tr>
                 </thead>
-                <tbody id="radm-users-tbody">
+                <tbody id="radm-roles-users-tbody">
                     <tr>
                         <td colspan="6" style="text-align: center; padding: 50px 20px; color: var(--radm-text-muted);">
                             <div class="radm-spinner" style="margin: 0 auto 12px;"></div>

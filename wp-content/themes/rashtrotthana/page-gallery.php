@@ -7,19 +7,8 @@
 
 get_header();
 
-// Gallery albums data — loaded from data/gallery-data.php.
-// To swap in DB data, update rs_get_gallery_albums() in inc/data-helpers.php.
+// Event-wise photo galleries — fetched dynamically from rs_get_gallery_albums()
 $gallery_events = rs_get_gallery_albums();
-
-// Collect all standalone videos for the Video Gallery track
-$all_videos = array();
-foreach ( $gallery_events as $event ) {
-    foreach ( $event['videos'] as $v ) {
-        $v['event_id']    = $event['id'];
-        $v['event_title'] = $event['title'];
-        $all_videos[]     = $v;
-    }
-}
 ?>
 
 <style>
@@ -38,20 +27,21 @@ foreach ( $gallery_events as $event ) {
     --color-text-muted: #5e6b5a;
 }
 
-/* Base Page Wrapper with Animated Nature Atmosphere */
+/* Base Page Wrapper */
 .rs-gallery-page {
-
-.rs-gallery-page::before, .rs-gallery-page::after { display: none !important; }
-
     background: transparent !important;
     background-image: none !important;
     position: relative;
     isolation: isolate;
     color: var(--color-text);
     font-family: 'Poppins', sans-serif !important;
-     ?>") center top / cover fixed no-repeat !important;
     min-height: 100vh;
     padding-bottom: 3.5rem;
+}
+
+.rs-gallery-page::before,
+.rs-gallery-page::after {
+    display: none !important;
 }
 
 .rs-gallery-page * {
@@ -228,45 +218,6 @@ foreach ( $gallery_events as $event ) {
     font-weight: 600;
 }
 
-/* Category Filter Bar */
-.rs-gallery-filter-bar {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: .55rem;
-    margin: 1.5rem auto 2.75rem;
-    max-width: 960px;
-    padding: .45rem;
-    border-radius: 999px;
-    background: rgba(255, 245, 223, .7);
-    border: 1px solid rgba(64, 78, 59, .14);
-    box-shadow: 0 8px 24px rgba(64, 78, 59, .05);
-}
-
-.rs-gallery-tab-btn {
-    padding: .5rem 1.2rem;
-    border: 0;
-    border-radius: 999px;
-    background: transparent;
-    color: #67574c;
-    font-size: .84rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 180ms ease;
-    white-space: nowrap;
-}
-
-.rs-gallery-tab-btn:hover {
-    color: var(--color-maroon);
-    background: rgba(255, 255, 255, .7);
-}
-
-.rs-gallery-tab-btn.is-active {
-    background: var(--color-maroon);
-    color: #fff;
-    box-shadow: 0 4px 14px rgba(64, 78, 59, .28);
-}
-
 /* ============================================================
    Section Headers
    ============================================================ */
@@ -384,22 +335,6 @@ foreach ( $gallery_events as $event ) {
 }
 
 /* Floating Badges on Album Cover */
-.rs-album-category-badge {
-    position: absolute;
-    top: .9rem;
-    right: .9rem;
-    z-index: 2;
-    padding: .35rem .75rem;
-    border-radius: 999px;
-    background: rgba(84, 32, 25, .82);
-    border: 1px solid rgba(255, 255, 255, .7);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-    color: #fff;
-    font-size: .72rem;
-    font-weight: 600;
-}
-
 .rs-album-count-badge {
     position: absolute;
     bottom: .9rem;
@@ -468,17 +403,6 @@ foreach ( $gallery_events as $event ) {
 
 .rs-event-album-card:hover .rs-album-title {
     color: var(--color-maroon);
-}
-
-.rs-album-desc {
-    margin: 0 0 1.25rem;
-    color: #67574c;
-    font-size: .88rem;
-    line-height: 1.55;
-    display: -webkit-box;
-    -webkit-line-clamp: 3;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
 }
 
 .rs-album-footer {
@@ -843,97 +767,6 @@ foreach ( $gallery_events as $event ) {
 }
 
 /* ============================================================
-   Featured Video Highlights Showcase Track
-   ============================================================ */
-.rs-featured-videos-grid {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 1.35rem;
-}
-
-.rs-video-feature-card {
-    border: 1px solid rgba(64, 78, 59, .13);
-    border-radius: 1.2rem;
-    background: rgba(245, 246, 244, .75);
-    box-shadow: 0 10px 28px rgba(64, 78, 59, .06);
-    overflow: hidden;
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-    transition: transform 220ms ease, box-shadow 220ms ease, border-color 220ms ease;
-}
-
-.rs-video-feature-card:hover {
-    transform: translateY(-5px);
-    border-color: rgba(123, 150, 105, .45);
-    box-shadow: 0 18px 36px rgba(64, 78, 59, .12);
-}
-
-.rs-video-card-thumb {
-    position: relative;
-    width: 100%;
-    height: 155px;
-    background: var(--color-sand);
-    cursor: pointer;
-    overflow: hidden;
-}
-
-.rs-video-card-thumb img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    transition: transform 360ms ease;
-}
-
-.rs-video-feature-card:hover .rs-video-card-thumb img {
-    transform: scale(1.08);
-}
-
-.rs-video-card-body {
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 auto;
-    padding: 1.05rem 1.15rem 1.25rem;
-}
-
-.rs-video-card-body h3 {
-    margin: 0 0 .35rem;
-    font-size: .96rem;
-    font-weight: 700;
-    color: #404E3B;
-    line-height: 1.35;
-}
-
-.rs-video-card-body p {
-    margin: 0 0 .85rem;
-    font-size: .78rem;
-    color: #79695f;
-    line-height: 1.45;
-}
-
-.rs-video-watch-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: .35rem;
-    margin-top: auto;
-    font-size: .8rem;
-    font-weight: 700;
-    color: var(--color-maroon);
-    cursor: pointer;
-    background: transparent;
-    border: none;
-    padding: 0;
-    transition: color 160ms ease, transform 160ms ease;
-}
-
-.rs-video-watch-btn:hover {
-    color: var(--color-saffron);
-    transform: translateX(3px);
-}
-
-/* ============================================================
    Stay Connected Newsletter Banner
    ============================================================ */
 .rs-gallery-subscribe-banner {
@@ -1209,9 +1042,6 @@ foreach ( $gallery_events as $event ) {
     .rs-hub-media-grid {
         grid-template-columns: repeat(2, 1fr);
     }
-    .rs-featured-videos-grid {
-        grid-template-columns: repeat(2, 1fr);
-    }
 }
 
 @media (max-width: 768px) {
@@ -1220,19 +1050,6 @@ foreach ( $gallery_events as $event ) {
     }
     .rs-gallery-page-title {
         font-size: clamp(1.85rem, 6.8vw, 2.4rem);
-    }
-    .rs-gallery-filter-bar {
-        justify-content: flex-start;
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        -webkit-overflow-scrolling: touch;
-        scrollbar-width: none;
-        padding: 6px 12px;
-        border-radius: 14px;
-        margin: 1.25rem 0 2rem;
-    }
-    .rs-gallery-filter-bar::-webkit-scrollbar {
-        display: none;
     }
     .rs-event-albums-grid {
         grid-template-columns: 1fr;
@@ -1244,9 +1061,6 @@ foreach ( $gallery_events as $event ) {
     }
     .rs-hub-media-item {
         border-radius: 12px;
-    }
-    .rs-featured-videos-grid {
-        grid-template-columns: 1fr;
     }
     .rs-gallery-subscribe-banner {
         flex-direction: column;
@@ -1272,18 +1086,18 @@ foreach ( $gallery_events as $event ) {
 </style>
 
 <main class="rs-gallery-page" id="main-content">
-    <!-- Main Event Albums Showcase Section -->
+    <!-- Main Event Galleries Showcase Section -->
     <section class="rs-gallery-section" id="event-albums-section">
         <div class="rs-container">
-            <!-- Interactive Event Media Hub (Revealed when an Event Album is clicked) -->
-            <div class="rs-event-media-hub" id="rs-event-media-hub" role="region" aria-label="Event Media Viewer">
-                <!-- Hub Top Action Bar -->
+            <!-- Interactive Event Photo Viewer (Revealed when an Event Card is clicked) -->
+            <div class="rs-event-media-hub" id="rs-event-media-hub" role="region" aria-label="Event Photo Viewer">
                 <div class="rs-hub-top-bar">
                     <button type="button" class="rs-hub-back-btn" id="rs-hub-back-btn">
                         <span aria-hidden="true">&larr;</span>
-                        <span>Back to All Event Albums</span>
+                        <span>Back to All Galleries</span>
                     </button>
 
+                    <?php if ( count( $gallery_events ) > 1 ) : ?>
                     <div class="rs-hub-event-switcher">
                         <label for="rs-hub-select-dropdown">Switch Event:</label>
                         <select id="rs-hub-select-dropdown" class="rs-hub-select">
@@ -1292,68 +1106,54 @@ foreach ( $gallery_events as $event ) {
                             <?php endforeach; ?>
                         </select>
                     </div>
+                    <?php endif; ?>
                 </div>
 
-                <!-- Hub Header Details -->
+                <!-- Hub Header Details (Event Name, Date, Photo Count only) -->
                 <div class="rs-hub-header-info">
                     <h2 class="rs-hub-title" id="rs-hub-active-title">Event Title</h2>
                     <div class="rs-hub-meta-pills">
                         <span class="rs-hub-meta-pill" id="rs-hub-active-date">
-                            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                            <svg viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="4" rx="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>
                             <span>Date</span>
                         </span>
-                        <span class="rs-hub-meta-pill" id="rs-hub-active-venue">
-                            <svg viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
-                            <span>Venue</span>
-                        </span>
                         <span class="rs-hub-meta-pill" id="rs-hub-active-count">
-                            <span>0 Photos • 0 Videos</span>
+                            <svg viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+                            <span>0 Photos</span>
                         </span>
                     </div>
-                    <p class="rs-hub-desc" id="rs-hub-active-desc">Event description</p>
                 </div>
 
-                <!-- Hub Media Type Filter Tabs -->
-                <div class="rs-hub-type-tabs">
-                    <button type="button" class="rs-hub-tab-btn is-active" data-hub-type="all">All Media (<span id="hub-count-all">0</span>)</button>
-                    <button type="button" class="rs-hub-tab-btn" data-hub-type="photo">Photos (<span id="hub-count-photos">0</span>)</button>
-                    <button type="button" class="rs-hub-tab-btn" data-hub-type="video">Videos (<span id="hub-count-videos">0</span>)</button>
-                </div>
-
-                <!-- Dynamic Media Grid for Selected Event -->
-                <div class="rs-hub-media-grid" id="rs-hub-media-grid">
-                    <!-- Dynamically populated via JS when event card is clicked -->
-                </div>
+                <!-- Responsive Photo Grid for Selected Event -->
+                <div class="rs-hub-media-grid" id="rs-hub-media-grid"></div>
             </div>
 
             <div class="rs-gallery-section-header">
                 <div>
-                    <h2>Event-Wise <em>Photo &amp; Video Albums</em></h2>
-                    <p class="rs-gallery-section-desc">
-                        Click on any event album below to view all the high-resolution photographs, ceremony reels, and video highlights recorded for that program.
-                    </p>
+                    <h2>Event <em>Photo Galleries</em></h2>
                 </div>
             </div>
 
+            <?php if ( empty( $gallery_events ) ) : ?>
+                <div style="text-align:center; padding:3.5rem 1.5rem; background:rgba(255,255,255,0.72); border:1px dashed rgba(64,78,59,0.28); border-radius:18px;">
+                    <p style="margin:0; font-size:1.1rem; font-weight:600; color:#404E3B;">No event photo galleries are available right now.</p>
+                </div>
+            <?php else : ?>
             <div class="rs-event-albums-grid" id="rs-event-albums-grid">
-                <?php foreach ( $gallery_events as $event ) : ?>
-                    <?php
-                    $photo_count = count( $event['photos'] );
-                    $video_count = count( $event['videos'] );
-                    ?>
-                    <article class="rs-event-album-card" 
+                <?php foreach ( $gallery_events as $event ) :
+                    $photo_count = isset( $event['photo_count'] ) ? (int) $event['photo_count'] : count( $event['photos'] );
+                ?>
+                    <article class="rs-event-album-card"
                              data-event-id="<?php echo esc_attr( $event['id'] ); ?>"
-                             data-category="<?php echo esc_attr( $event['category_slug'] ); ?>"
                              tabindex="0"
                              role="button"
-                             aria-label="View album: <?php echo esc_attr( $event['title'] ); ?>">
-                        
+                             aria-label="View photos for <?php echo esc_attr( $event['title'] ); ?>">
+
                         <div class="rs-album-media">
                             <img src="<?php echo esc_url( $event['cover_image'] ); ?>" alt="<?php echo esc_attr( $event['title'] ); ?>" loading="lazy">
-                            <span class="rs-album-category-badge"><?php echo esc_html( $event['category'] ); ?></span>
                             <span class="rs-album-count-badge">
                                 <svg viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
-                                <span><?php echo esc_html( $photo_count ); ?> Photos • <?php echo esc_html( $video_count ); ?> Videos</span>
+                                <span><?php echo esc_html( $photo_count . ' ' . ( $photo_count === 1 ? 'Photo' : 'Photos' ) ); ?></span>
                             </span>
                         </div>
 
@@ -1366,227 +1166,136 @@ foreach ( $gallery_events as $event ) {
                             </div>
 
                             <h3 class="rs-album-title"><?php echo esc_html( $event['title'] ); ?></h3>
-                            <p class="rs-album-desc"><?php echo esc_html( $event['desc'] ); ?></p>
 
                             <div class="rs-album-footer">
                                 <span class="rs-view-album-btn">
-                                    <span>Explore Album</span> &rarr;
+                                    <span>View Photos</span> &rarr;
                                 </span>
-                                <span class="rs-view-hint">Click to open &rarr;</span>
                             </div>
                         </div>
                     </article>
                 <?php endforeach; ?>
             </div>
+            <?php endif; ?>
         </div>
     </section>
-
-    <!-- Curated Featured Videos Showcase Section -->
-    <?php if ( ! empty( $all_videos ) ) : ?>
-    <section class="rs-gallery-section" id="featured-videos">
-        <div class="rs-container">
-            <div class="rs-gallery-section-header">
-                <div>
-                    <h2>Featured <em>Video Highlights</em></h2>
-                    <p class="rs-gallery-section-desc">
-                        Watch demonstrations, youth yoga challenges, and therapeutic masterclasses from our centers across Bengaluru.
-                    </p>
-                </div>
-            </div>
-
-            <div class="rs-featured-videos-grid">
-                <?php foreach ( $all_videos as $vid ) : ?>
-                    <article class="rs-video-feature-card">
-                        <div class="rs-video-card-thumb rs-trigger-video" 
-                             data-title="<?php echo esc_attr( $vid['title'] ); ?>" 
-                             data-src="<?php echo esc_url( $vid['embed_url'] ); ?>"
-                             data-caption="<?php echo esc_attr( $vid['subtitle'] . ' — ' . $vid['event_title'] ); ?>"
-                             tabindex="0"
-                             role="button"
-                             aria-label="Play video: <?php echo esc_attr( $vid['title'] ); ?>">
-                            <img src="<?php echo esc_url( $vid['thumb'] ); ?>" alt="<?php echo esc_attr( $vid['title'] ); ?>" loading="lazy">
-                            <span class="rs-hub-duration-badge"><?php echo esc_html( $vid['duration'] ); ?></span>
-                            <div class="rs-hub-play-overlay">
-                                <div class="rs-hub-play-btn" aria-hidden="true">
-                                    <svg viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="rs-video-card-body">
-                            <h3><?php echo esc_html( $vid['title'] ); ?></h3>
-                            <p><?php echo esc_html( $vid['subtitle'] ); ?></p>
-                            <button type="button" class="rs-video-watch-btn rs-trigger-video"
-                                    data-title="<?php echo esc_attr( $vid['title'] ); ?>" 
-                                    data-src="<?php echo esc_url( $vid['embed_url'] ); ?>"
-                                    data-caption="<?php echo esc_attr( $vid['subtitle'] . ' — ' . $vid['event_title'] ); ?>">
-                                <span>Watch Video</span> &rarr;
-                            </button>
-                        </div>
-                    </article>
-                <?php endforeach; ?>
-            </div>
-        </div>
-    </section>
-    <?php endif; ?>
 </main>
 
 <!-- Full-Screen Interactive Lightbox Modal -->
-<div class="rs-gallery-lightbox" id="rs-gallery-lightbox" role="dialog" aria-modal="true" aria-hidden="true" aria-label="Media Preview Lightbox">
+<div class="rs-gallery-lightbox" id="rs-gallery-lightbox" role="dialog" aria-modal="true" aria-hidden="true" aria-label="Full Screen Photo Viewer">
     <div class="rs-lightbox-backdrop" id="rs-lightbox-backdrop"></div>
     <div class="rs-lightbox-panel">
         <div class="rs-lightbox-header">
-            <h4 id="rs-lightbox-title">Media Title</h4>
-            <button type="button" class="rs-lightbox-close-btn" id="rs-lightbox-close-btn" aria-label="Close media preview">&times;</button>
+            <h4 id="rs-lightbox-title">Event Photo</h4>
+            <button type="button" class="rs-lightbox-close-btn" id="rs-lightbox-close-btn" aria-label="Close photo viewer">&times;</button>
         </div>
 
         <div class="rs-lightbox-stage">
-            <button type="button" class="rs-lightbox-nav-btn rs-lightbox-nav-prev" id="rs-lightbox-prev-btn" aria-label="Previous media item">&#8249;</button>
-            
-            <div class="rs-lightbox-media-container" id="rs-lightbox-media-container">
-                <!-- Image or Iframe injected dynamically -->
-            </div>
+            <button type="button" class="rs-lightbox-nav-btn rs-lightbox-nav-prev" id="rs-lightbox-prev-btn" aria-label="Previous photo">&#8249;</button>
 
-            <button type="button" class="rs-lightbox-nav-btn rs-lightbox-nav-next" id="rs-lightbox-nav-next-btn" aria-label="Next media item">&#8250;</button>
+            <div class="rs-lightbox-media-container" id="rs-lightbox-media-container"></div>
+
+            <button type="button" class="rs-lightbox-nav-btn rs-lightbox-nav-next" id="rs-lightbox-nav-next-btn" aria-label="Next photo">&#8250;</button>
         </div>
 
         <div class="rs-lightbox-footer">
-            <p class="rs-lightbox-caption" id="rs-lightbox-caption">Caption</p>
+            <p class="rs-lightbox-caption" id="rs-lightbox-caption">1 / 1</p>
         </div>
     </div>
 </div>
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    // Dataset of all events with photos and videos passed from PHP
-    var galleryEvents = <?php echo json_encode( $gallery_events ); ?>;
+    var galleryEvents = <?php echo wp_json_encode( $gallery_events ); ?>;
 
-    var hubSection = document.getElementById('rs-event-media-hub');
-    var hubBackBtn = document.getElementById('rs-hub-back-btn');
+    var hubSection        = document.getElementById('rs-event-media-hub');
+    var hubBackBtn        = document.getElementById('rs-hub-back-btn');
     var hubSelectDropdown = document.getElementById('rs-hub-select-dropdown');
-    var hubTitle = document.getElementById('rs-hub-active-title');
-    var hubDate = document.getElementById('rs-hub-active-date');
-    var hubVenue = document.getElementById('rs-hub-active-venue');
-    var hubCount = document.getElementById('rs-hub-active-count');
-    var hubDesc = document.getElementById('rs-hub-active-desc');
-    var hubGrid = document.getElementById('rs-hub-media-grid');
-    var countAllSpan = document.getElementById('hub-count-all');
-    var countPhotosSpan = document.getElementById('hub-count-photos');
-    var countVideosSpan = document.getElementById('hub-count-videos');
+    var hubTitle          = document.getElementById('rs-hub-active-title');
+    var hubDate           = document.getElementById('rs-hub-active-date');
+    var hubCount          = document.getElementById('rs-hub-active-count');
+    var hubGrid           = document.getElementById('rs-hub-media-grid');
 
     var currentEvent = null;
-    var currentFilterType = 'all';
 
     // Lightbox references
-    var lightbox = document.getElementById('rs-gallery-lightbox');
+    var lightbox         = document.getElementById('rs-gallery-lightbox');
     var lightboxBackdrop = document.getElementById('rs-lightbox-backdrop');
     var lightboxCloseBtn = document.getElementById('rs-lightbox-close-btn');
-    var lightboxMedia = document.getElementById('rs-lightbox-media-container');
-    var lightboxTitle = document.getElementById('rs-lightbox-title');
-    var lightboxCaption = document.getElementById('rs-lightbox-caption');
-    var lightboxPrev = document.getElementById('rs-lightbox-prev-btn');
-    var lightboxNext = document.getElementById('rs-lightbox-nav-next-btn');
+    var lightboxMedia    = document.getElementById('rs-lightbox-media-container');
+    var lightboxTitle    = document.getElementById('rs-lightbox-title');
+    var lightboxCaption  = document.getElementById('rs-lightbox-caption');
+    var lightboxPrev     = document.getElementById('rs-lightbox-prev-btn');
+    var lightboxNext     = document.getElementById('rs-lightbox-nav-next-btn');
 
-    var currentMediaQueue = [];
-    var currentMediaIndex = 0;
+    var currentPhotosQueue = [];
+    var currentPhotoIndex  = 0;
 
-    // ============================================================
-    // 1. OPEN EVENT MEDIA HUB (WHEN AN EVENT IS CLICKED)
-    // ============================================================
+    function escStr(str) {
+        if (!str) return '';
+        return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
     function openEventHub(eventId) {
         var foundEvent = galleryEvents.find(function (ev) {
             return ev.id === eventId;
         });
-
         if (!foundEvent) return;
         currentEvent = foundEvent;
 
-        // Set Hub Information
-        hubTitle.textContent = currentEvent.title;
-        hubDate.innerHTML = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> <span>' + currentEvent.date + '</span>';
-        hubVenue.innerHTML = '<svg viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg> <span>' + currentEvent.venue + '</span>';
-        hubCount.innerHTML = '<span>' + currentEvent.photos.length + ' Photos • ' + currentEvent.videos.length + ' Videos</span>';
-        hubDesc.textContent = currentEvent.desc;
+        var photos = Array.isArray(currentEvent.photos) ? currentEvent.photos : [];
+        var cnt = photos.length;
 
+        if (hubTitle) hubTitle.textContent = currentEvent.title || '';
+        if (hubDate) {
+            hubDate.innerHTML = '<svg viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="4" rx="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg> <span>' + escStr(currentEvent.date || '') + '</span>';
+        }
+        if (hubCount) {
+            hubCount.innerHTML = '<svg viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg> <span>' + cnt + ' ' + (cnt === 1 ? 'Photo' : 'Photos') + '</span>';
+        }
         if (hubSelectDropdown) {
             hubSelectDropdown.value = currentEvent.id;
         }
 
-        countAllSpan.textContent = currentEvent.photos.length + currentEvent.videos.length;
-        countPhotosSpan.textContent = currentEvent.photos.length;
-        countVideosSpan.textContent = currentEvent.videos.length;
+        renderHubPhotos(photos);
 
-        // Reset Hub media type tabs to 'all'
-        currentFilterType = 'all';
-        document.querySelectorAll('.rs-hub-tab-btn').forEach(function (btn) {
-            btn.classList.toggle('is-active', btn.dataset.hubType === 'all');
-        });
-
-        renderHubMedia();
-
-        hubSection.classList.add('is-active');
-        hubSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        if (hubSection) {
+            hubSection.classList.add('is-active');
+            hubSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
     }
 
-    function renderHubMedia() {
-        if (!currentEvent) return;
+    function renderHubPhotos(photos) {
+        if (!hubGrid) return;
         hubGrid.innerHTML = '';
-        currentMediaQueue = [];
+        currentPhotosQueue = photos.map(function (photo) {
+            return {
+                title: photo.title || (currentEvent ? currentEvent.title : 'Photo'),
+                url: photo.url
+            };
+        });
 
-        // Build Photos
-        if (currentFilterType === 'all' || currentFilterType === 'photo') {
-            currentEvent.photos.forEach(function (photo) {
-                currentMediaQueue.push({
-                    type: 'photo',
-                    title: photo.title,
-                    caption: photo.caption || photo.title,
-                    url: photo.url,
-                    thumb: photo.url
-                });
-            });
+        if (!currentPhotosQueue.length) {
+            hubGrid.innerHTML = '<div style="grid-column:1/-1; text-align:center; padding:2.5rem; color:#5e6b5a; background:rgba(255,255,255,0.65); border-radius:14px;">No photos have been added to this gallery yet.</div>';
+            return;
         }
 
-        // Build Videos
-        if (currentFilterType === 'all' || currentFilterType === 'video') {
-            currentEvent.videos.forEach(function (vid) {
-                currentMediaQueue.push({
-                    type: 'video',
-                    title: vid.title,
-                    caption: vid.subtitle,
-                    url: vid.embed_url,
-                    thumb: vid.thumb,
-                    duration: vid.duration
-                });
-            });
-        }
-
-        // Render Cards in Grid
-        currentMediaQueue.forEach(function (item, index) {
+        currentPhotosQueue.forEach(function (item, index) {
             var card = document.createElement('div');
             card.className = 'rs-hub-media-card';
             card.tabIndex = 0;
             card.setAttribute('role', 'button');
-            card.setAttribute('aria-label', (item.type === 'video' ? 'Play video: ' : 'View photo: ') + item.title);
-
-            var overlayContent = item.type === 'video'
-                ? '<div class="rs-hub-play-overlay"><div class="rs-hub-play-btn"><svg viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg></div></div><span class="rs-hub-duration-badge">' + (item.duration || 'Video') + '</span>'
-                : '<div class="rs-hub-play-overlay"><div class="rs-hub-zoom-btn"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" x2="16.65" y1="21" y2="16.65"/><line x1="11" x2="11" y1="8" y2="14"/><line x1="8" x2="14" y1="11" y2="11"/></svg></div></div>';
+            card.setAttribute('aria-label', 'View photo: ' + item.title);
 
             card.innerHTML =
-                '<div class="rs-hub-thumb-wrap">' +
-                    '<img src="' + item.thumb + '" alt="' + item.title + '" loading="lazy">' +
-                    '<span class="rs-hub-type-tag">' + (item.type === 'video' ? 'Video' : 'Photo') + '</span>' +
-                    overlayContent +
-                '</div>' +
-                '<div class="rs-hub-card-body">' +
-                    '<h4 class="rs-hub-card-title">' + item.title + '</h4>' +
-                    '<p class="rs-hub-card-caption">' + item.caption + '</p>' +
+                '<div class="rs-hub-thumb-wrap" style="aspect-ratio:4/3;">' +
+                    '<img src="' + escStr(item.url) + '" alt="' + escStr(item.title) + '" loading="lazy" style="width:100%; height:100%; object-fit:cover; display:block;">' +
+                    '<div class="rs-hub-play-overlay"><div class="rs-hub-zoom-btn"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" x2="16.65" y1="21" y2="16.65"/><line x1="11" x2="11" y1="8" y2="14"/><line x1="8" x2="14" y1="11" y2="11"/></svg></div></div>' +
                 '</div>';
 
             card.addEventListener('click', function () {
                 openLightbox(index);
             });
-
             card.addEventListener('keydown', function (e) {
                 if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
@@ -1598,7 +1307,6 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    // Attach click listeners on all Event Album Cards
     document.querySelectorAll('.rs-event-album-card').forEach(function (card) {
         var eventId = card.dataset.eventId;
         card.addEventListener('click', function () {
@@ -1612,38 +1320,23 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     });
 
-    // Back to All Albums Button
     if (hubBackBtn) {
         hubBackBtn.addEventListener('click', function () {
-            hubSection.classList.remove('is-active');
+            if (hubSection) hubSection.classList.remove('is-active');
             var albumsGrid = document.getElementById('event-albums-section');
             if (albumsGrid) albumsGrid.scrollIntoView({ behavior: 'smooth', block: 'start' });
         });
     }
 
-    // Switch Event Dropdown
     if (hubSelectDropdown) {
         hubSelectDropdown.addEventListener('change', function () {
             openEventHub(this.value);
         });
     }
 
-    // Hub Type Filter Tabs (All / Photos / Videos)
-    document.querySelectorAll('.rs-hub-tab-btn').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            document.querySelectorAll('.rs-hub-tab-btn').forEach(function (b) { b.classList.remove('is-active'); });
-            btn.classList.add('is-active');
-            currentFilterType = btn.dataset.hubType;
-            renderHubMedia();
-        });
-    });
-
-    // ============================================================
-    // 2. LIGHTBOX VIEWER FOR PHOTOS & VIDEOS
-    // ============================================================
     function openLightbox(index) {
-        if (!currentMediaQueue || currentMediaQueue.length === 0) return;
-        currentMediaIndex = (index + currentMediaQueue.length) % currentMediaQueue.length;
+        if (!currentPhotosQueue || currentPhotosQueue.length === 0 || !lightbox) return;
+        currentPhotoIndex = (index + currentPhotosQueue.length) % currentPhotosQueue.length;
         renderLightboxItem();
         lightbox.classList.add('is-open');
         lightbox.setAttribute('aria-hidden', 'false');
@@ -1651,79 +1344,36 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function renderLightboxItem() {
-        var item = currentMediaQueue[currentMediaIndex];
+        var item = currentPhotosQueue[currentPhotoIndex];
         if (!item) return;
 
-        lightboxTitle.textContent = item.title;
-        lightboxCaption.textContent = item.caption;
+        if (lightboxTitle) lightboxTitle.textContent = currentEvent ? currentEvent.title : (item.title || 'Photo');
+        if (lightboxCaption) lightboxCaption.textContent = (currentPhotoIndex + 1) + ' / ' + currentPhotosQueue.length + (currentEvent && currentEvent.date ? ' • ' + currentEvent.date : '');
+        if (lightboxMedia) lightboxMedia.innerHTML = '<img src="' + escStr(item.url) + '" alt="' + escStr(item.title) + '">';
 
-        if (item.type === 'video') {
-            lightboxMedia.innerHTML = '<iframe src="' + item.url + '?autoplay=1" title="' + item.title + '" allow="autoplay; fullscreen" allowfullscreen></iframe>';
-        } else {
-            lightboxMedia.innerHTML = '<img src="' + item.url + '" alt="' + item.title + '">';
-        }
-
-        // Hide navigation if only 1 item
-        var hasMultiple = currentMediaQueue.length > 1;
-        lightboxPrev.style.display = hasMultiple ? 'flex' : 'none';
-        lightboxNext.style.display = hasMultiple ? 'flex' : 'none';
+        var hasMultiple = currentPhotosQueue.length > 1;
+        if (lightboxPrev) lightboxPrev.style.display = hasMultiple ? 'flex' : 'none';
+        if (lightboxNext) lightboxNext.style.display = hasMultiple ? 'flex' : 'none';
     }
 
     function closeLightbox() {
+        if (!lightbox) return;
         lightbox.classList.remove('is-open');
         lightbox.setAttribute('aria-hidden', 'true');
-        lightboxMedia.innerHTML = '';
+        if (lightboxMedia) lightboxMedia.innerHTML = '';
         document.body.style.overflow = '';
     }
 
     if (lightboxCloseBtn) lightboxCloseBtn.addEventListener('click', closeLightbox);
     if (lightboxBackdrop) lightboxBackdrop.addEventListener('click', closeLightbox);
+    if (lightboxNext) lightboxNext.addEventListener('click', function () { openLightbox(currentPhotoIndex + 1); });
+    if (lightboxPrev) lightboxPrev.addEventListener('click', function () { openLightbox(currentPhotoIndex - 1); });
 
-    if (lightboxNext) {
-        lightboxNext.addEventListener('click', function () {
-            openLightbox(currentMediaIndex + 1);
-        });
-    }
-
-    if (lightboxPrev) {
-        lightboxPrev.addEventListener('click', function () {
-            openLightbox(currentMediaIndex - 1);
-        });
-    }
-
-    // Keyboard controls (Escape, ArrowLeft, ArrowRight)
     document.addEventListener('keydown', function (e) {
-        if (!lightbox.classList.contains('is-open')) return;
+        if (!lightbox || !lightbox.classList.contains('is-open')) return;
         if (e.key === 'Escape') closeLightbox();
-        if (e.key === 'ArrowRight') openLightbox(currentMediaIndex + 1);
-        if (e.key === 'ArrowLeft') openLightbox(currentMediaIndex - 1);
-    });
-
-    // ============================================================
-    // 3. FEATURED VIDEO DIRECT TRIGGERS
-    // ============================================================
-    document.querySelectorAll('.rs-trigger-video').forEach(function (trigger) {
-        trigger.addEventListener('click', function (e) {
-            e.stopPropagation();
-            var title = trigger.dataset.title;
-            var src = trigger.dataset.src;
-            var caption = trigger.dataset.caption;
-
-            currentMediaQueue = [{
-                type: 'video',
-                title: title,
-                caption: caption,
-                url: src
-            }];
-            openLightbox(0);
-        });
-
-        trigger.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                trigger.click();
-            }
-        });
+        if (e.key === 'ArrowRight') openLightbox(currentPhotoIndex + 1);
+        if (e.key === 'ArrowLeft') openLightbox(currentPhotoIndex - 1);
     });
 });
 </script>

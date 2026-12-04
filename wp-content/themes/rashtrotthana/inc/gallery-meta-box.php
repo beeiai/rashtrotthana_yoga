@@ -67,9 +67,8 @@ function rs_register_gallery_album_meta_boxes() {
 function rs_render_gallery_album_meta_box( $post ) {
     wp_nonce_field( 'rs_save_gallery_album_meta', 'rs_gallery_album_nonce' );
 
-    $date     = get_post_meta( $post->ID, '_rs_album_date', true );
-    $venue    = get_post_meta( $post->ID, '_rs_album_venue', true );
-    $category = get_post_meta( $post->ID, '_rs_album_category', true );
+    $date       = get_post_meta( $post->ID, '_rs_album_date', true );
+    $venue      = get_post_meta( $post->ID, '_rs_album_venue', true );
     $photos_raw = get_post_meta( $post->ID, '_rs_album_photos', true );
     $videos_raw = get_post_meta( $post->ID, '_rs_album_videos', true );
 
@@ -225,19 +224,6 @@ function rs_render_gallery_album_meta_box( $post ) {
         <div class="rs-meta-field">
             <label for="rs_album_venue"><?php _e( 'Venue / Location', 'rashtrotthana' ); ?></label>
             <input type="text" id="rs_album_venue" name="rs_album_venue" value="<?php echo esc_attr( $venue ); ?>" placeholder="e.g. Jayanagar Central Yogashala" />
-        </div>
-        <div class="rs-meta-field">
-            <label for="rs_album_category"><?php _e( 'Category Badge', 'rashtrotthana' ); ?></label>
-            <input type="text" id="rs_album_category" name="rs_album_category" list="rs_cat_suggestions" value="<?php echo esc_attr( $category ?: 'Special Event' ); ?>" placeholder="e.g. Special Event" />
-            <datalist id="rs_cat_suggestions">
-                <option value="Special Event">
-                <option value="Children & Youth">
-                <option value="Cultural Utsav">
-                <option value="Therapy & Health">
-                <option value="Heritage & Retreat">
-                <option value="Celebrations">
-                <option value="Workshops">
-            </datalist>
         </div>
     </div>
 
@@ -415,11 +401,6 @@ function rs_save_gallery_album_meta_box_data( $post_id, $post ) {
     // Save Venue
     if ( isset( $_POST['rs_album_venue'] ) ) {
         update_post_meta( $post_id, '_rs_album_venue', sanitize_text_field( $_POST['rs_album_venue'] ) );
-    }
-
-    // Save Category
-    if ( isset( $_POST['rs_album_category'] ) ) {
-        update_post_meta( $post_id, '_rs_album_category', sanitize_text_field( $_POST['rs_album_category'] ) );
     }
 
     // Save Photos Array

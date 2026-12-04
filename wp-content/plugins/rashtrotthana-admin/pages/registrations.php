@@ -198,20 +198,29 @@ if ( $view === 'create' ) :
             </div>
         </div>
         
-        <!-- Google Form Options -->
-        <div class="radm-form-row cols-2" style="margin-top:20px; border-top: 1px dashed #cbd5e1; padding-top: 20px;">
-            <div>
-                <label class="radm-label">Use Google Form? (External)</label>
-                <div class="radm-toggle-row" style="margin-top:4px;">
-                    <label class="radm-toggle">
-                        <input type="checkbox" name="use_google_form" id="radm-use-google-form-toggle" value="1">
-                        <span class="radm-toggle-track"></span>
-                    </label>
-                </div>
+        <!-- Registration Type Selection -->
+        <div class="radm-form-group" style="margin-top:20px; border-top: 1px dashed #cbd5e1; padding-top: 20px;">
+            <label class="radm-label">Registration Type <span class="req">*</span></label>
+            <div class="radm-reg-type-grid" id="radm-create-reg-type-grid">
+                <label class="radm-reg-type-card is-selected">
+                    <input type="radio" name="registration_type" id="radm-reg-type-internal" value="internal" checked>
+                    <div>
+                        <strong>Internal Registration</strong>
+                        <small>Use the built-in website form and store participants in this portal.</small>
+                    </div>
+                </label>
+                <label class="radm-reg-type-card">
+                    <input type="radio" name="registration_type" id="radm-reg-type-external" value="external">
+                    <div>
+                        <strong>External Registration</strong>
+                        <small>Redirect visitors to an external registration form URL (e.g. Google Forms).</small>
+                    </div>
+                </label>
             </div>
-            <div>
+
+            <div id="radm-create-ext-url-wrap" style="display:none; margin-top:14px;">
                 <label class="radm-label" for="radm-google-form-url">
-                    Google Form URL
+                    External Registration URL <span class="req">*</span>
                 </label>
                 <div class="radm-input-icon">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
@@ -219,8 +228,9 @@ if ( $view === 'create' ) :
                         <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
                         <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
                     </svg>
-                    <input id="radm-google-form-url" name="google_form_url" type="url" class="radm-input" placeholder="https://docs.google.com/forms/...">
+                    <input id="radm-google-form-url" name="registration_link" type="url" class="radm-input" placeholder="https://docs.google.com/forms/... or external registration URL">
                 </div>
+                <p style="margin:6px 0 0;font-size:12px;color:var(--radm-text-muted);">Visitors clicking Register on the website will be redirected to this external URL in a new tab.</p>
             </div>
         </div>
 
@@ -251,73 +261,105 @@ else :
     // ══════════════════════════════════════════════════════
     radm_portal_header( 'Registrations', 'Manage events and view registered participants' );
     $create_url = admin_url( 'admin.php?page=radm-registrations&radm_view=create' );
-    $active_tab = sanitize_key( $_GET['radm_tab'] ?? 'events' );
+    $event_id   = absint( $_GET['event'] ?? ( $_GET['event_id'] ?? 0 ) );
+    $active_tab = sanitize_key( $_GET['radm_tab'] ?? ( $event_id > 0 ? 'users' : 'events' ) );
+    if ( $event_id > 0 ) {
+        $active_tab = 'users';
+    }
 
-    // ── Real data: events from WP CPT 'event' ─────────────────────────────
+    // ── Real data: events from WP CPT 'event' / 'rs_event' ───────────────
     $event_posts = get_posts( [
-        'post_type'      => 'event',
+        'post_type'      => [ 'event', 'rs_event' ],
         'post_status'    => 'publish',
         'numberposts'    => -1,
-        'orderby'        => 'meta_value',
-        'meta_key'       => '_ry_event_date',
-        'order'          => 'ASC',
+        'orderby'        => 'date',
+        'order'          => 'DESC',
     ] );
 
-    $reg_table = $wpdb->prefix . 'ry_registrations';
-    $now_date  = current_time( 'Y-m-d' );
-    $events    = [];
+    $reg_table       = $wpdb->prefix . 'ry_registrations';
+    $at              = $wpdb->prefix . 'ry_registration_answers';
+    $now_date        = current_time( 'Y-m-d' );
+    $events          = [];
+    $allowed_centers = radm_get_user_allowed_centers();
 
-    foreach ( $event_posts as $i => $post ) {
+    foreach ( $event_posts as $post ) {
         $event_date    = get_post_meta( $post->ID, '_ry_event_date', true );
         $reg_open      = get_post_meta( $post->ID, '_ry_registration_open', true );
         $reg_last_date = get_post_meta( $post->ID, '_ry_reg_last_date', true );
         $start_time    = get_post_meta( $post->ID, '_ry_start_time', true );
         $end_time      = get_post_meta( $post->ID, '_ry_end_time', true );
-        $use_google_form = get_post_meta( $post->ID, '_ry_use_google_form', true );
-        $google_form_url = get_post_meta( $post->ID, '_ry_google_form_url', true );
+        $reg_cfg         = radm_get_event_registration_settings( $post->ID );
+        $reg_type        = $reg_cfg['registration_type'];
+        $reg_link        = $reg_cfg['registration_link'];
+        $use_google_form = $reg_cfg['use_google_form'];
 
-        $reg_count = (int) $wpdb->get_var( $wpdb->prepare(
-            "SELECT COUNT(*) FROM {$reg_table} WHERE event_id = %d AND status NOT IN ('cancelled','rejected')",
-            $post->ID
-        ) );
+        if ( is_array( $allowed_centers ) ) {
+            $ev_rows = $wpdb->get_results( $wpdb->prepare(
+                "SELECT r.id, MAX(CASE WHEN a.field_key IN ('branch','center','location') THEN a.field_value END) AS branch
+                 FROM {$reg_table} r
+                 LEFT JOIN {$at} a ON a.registration_id = r.id
+                 WHERE r.event_id = %d AND r.status NOT IN ('cancelled','rejected')
+                 GROUP BY r.id",
+                $post->ID
+            ), ARRAY_A );
+            $reg_count = 0;
+            foreach ( $ev_rows as $er ) {
+                if ( radm_user_can_access_center( $er['branch'] ?? '' ) ) {
+                    $reg_count++;
+                }
+            }
+        } else {
+            $reg_count = (int) $wpdb->get_var( $wpdb->prepare(
+                "SELECT COUNT(*) FROM {$reg_table} WHERE event_id = %d AND status NOT IN ('cancelled','rejected')",
+                $post->ID
+            ) );
+        }
 
-        $is_open  = $reg_open && ( ! $reg_last_date || $now_date <= $reg_last_date );
-        $status   = $is_open ? 'open' : 'closed';
+        $is_open = ( $reg_open === '' || $reg_open === '1' || $reg_open === 1 || $reg_open === true ) && ( ! $reg_last_date || $now_date <= $reg_last_date );
+        $status  = $is_open ? 'open' : 'closed';
 
         $events[] = [
-            'id'              => $post->ID,
-            'num'             => $i + 1,
-            'name'            => $post->post_title,
-            'date'            => $event_date ? date( 'd M Y', strtotime( $event_date ) ) : '—',
-            'date_raw'        => $event_date ?: '',
-            'start_time'      => $start_time,
-            'end_time'        => $end_time,
-            'reg_count'       => $reg_count,
-            'status'          => $status,
-            'use_google_form' => $use_google_form,
-            'google_form_url' => $google_form_url,
+            'id'                => $post->ID,
+            'name'              => $post->post_title,
+            'date'              => $event_date ? date( 'd M Y', strtotime( $event_date ) ) : '—',
+            'date_raw'          => $event_date ?: '',
+            'start_time'        => $start_time,
+            'end_time'          => $end_time,
+            'reg_count'         => $reg_count,
+            'status'            => $status,
+            'registration_type' => $reg_type,
+            'use_google_form'   => $use_google_form,
+            'google_form_url'   => $reg_link ?: '',
+            'registration_link' => $reg_link ?: '',
         ];
     }
 
-    // ── Real data: participants for users tab ──────────────────────────────
-    $event_id    = absint( $_GET['event'] ?? 0 );
+    usort( $events, function ( $a, $b ) {
+        return strcmp( $b['date_raw'], $a['date_raw'] );
+    } );
+    foreach ( $events as $idx => &$ev_ref ) {
+        $ev_ref['num'] = $idx + 1;
+    }
+    unset( $ev_ref );
+
+    // ── Real data: participants for users view ─────────────────────────────
     $event_label = '';
     $users       = [];
 
     if ( $active_tab === 'users' ) {
-        $at = $wpdb->prefix . 'ry_registration_answers';
-
         if ( $event_id > 0 ) {
             $event_post = get_post( $event_id );
             if ( $event_post ) {
                 $event_label = $event_post->post_title;
             }
             $raw_users = $wpdb->get_results( $wpdb->prepare(
-                "SELECT r.id, r.name, r.phone, r.email, r.status, r.event_id,
+                "SELECT r.id, r.name, r.phone, r.email, r.status, r.event_id, r.submitted_at,
+                        p.post_title AS event_title,
                         MAX(CASE WHEN a.field_key IN ('branch','center','location') THEN a.field_value END) AS branch
                  FROM {$reg_table} r
                  LEFT JOIN {$at} a ON a.registration_id = r.id
-                 WHERE r.event_id = %d AND r.status NOT IN ('rejected')
+                 LEFT JOIN {$wpdb->posts} p ON p.ID = r.event_id
+                 WHERE r.event_id = %d AND r.status NOT IN ('cancelled','rejected')
                  GROUP BY r.id
                  ORDER BY r.id DESC",
                 $event_id
@@ -325,11 +367,13 @@ else :
         } else {
             $event_label = 'All Events';
             $raw_users = $wpdb->get_results(
-                "SELECT r.id, r.name, r.phone, r.email, r.status, r.event_id,
+                "SELECT r.id, r.name, r.phone, r.email, r.status, r.event_id, r.submitted_at,
+                        p.post_title AS event_title,
                         MAX(CASE WHEN a.field_key IN ('branch','center','location') THEN a.field_value END) AS branch
                  FROM {$reg_table} r
                  LEFT JOIN {$at} a ON a.registration_id = r.id
-                 WHERE r.status NOT IN ('rejected')
+                 LEFT JOIN {$wpdb->posts} p ON p.ID = r.event_id
+                 WHERE r.status NOT IN ('cancelled','rejected')
                  GROUP BY r.id
                  ORDER BY r.id DESC",
                 ARRAY_A
@@ -338,14 +382,20 @@ else :
 
         if ( ! empty( $raw_users ) ) {
             foreach ( $raw_users as $u ) {
+                $branch_val = $u['branch'] ?: '';
+                if ( is_array( $allowed_centers ) && ! radm_user_can_access_center( $branch_val ) ) {
+                    continue;
+                }
                 $users[] = [
-                    'id'       => $u['id'],
-                    'name'     => $u['name'],
-                    'phone'    => $u['phone'],
-                    'email'    => $u['email'],
-                    'branch'   => $u['branch'] ?: '—',
-                    'status'   => $u['status'],
-                    'event_id' => $u['event_id'] ?? 0,
+                    'id'           => (int) $u['id'],
+                    'name'         => $u['name'],
+                    'phone'        => $u['phone'],
+                    'email'        => $u['email'],
+                    'branch'       => $branch_val ?: '—',
+                    'status'       => $u['status'] ?: 'confirmed',
+                    'event_id'     => (int) ( $u['event_id'] ?? 0 ),
+                    'event_title'  => $u['event_title'] ?: '—',
+                    'submitted_at' => $u['submitted_at'] ?? '',
                 ];
             }
         }
@@ -363,27 +413,16 @@ else :
         'Whitefield','HSR Layout','Rajarajeshwari Nagar','Whitefield 2',
         'Koramangala','Yelahanka','Electronic City','Hebbal',
     ];
+    if ( is_array( $allowed_centers ) ) {
+        $branch_list = array_values( array_filter( $branch_list, 'radm_user_can_access_center' ) );
+    }
 ?>
 
-<!-- ── Tabs Row + Create Button ─────────────────────────────────────── -->
-<div class="radm-reg-topbar">
-    <div class="radm-tabs">
-        <a href="<?php echo esc_url( admin_url( 'admin.php?page=radm-registrations&radm_tab=events' ) ); ?>"
-           class="radm-tab <?php echo $active_tab === 'events' ? 'active' : ''; ?>">
-            Events
-        </a>
-        <a href="<?php echo esc_url( admin_url( 'admin.php?page=radm-registrations&radm_tab=users' ) ); ?>"
-           class="radm-tab <?php echo $active_tab === 'users' ? 'active' : ''; ?>">
-            Event Participants
-        </a>
-        <a href="<?php echo esc_url( admin_url( 'admin.php?page=radm-pages&section=activity-inquiries' ) ); ?>"
-           class="radm-tab" style="display:inline-flex; align-items:center; gap:6px;">
-            <span>Activity Registrations</span>
-        </a>
-        <a href="<?php echo esc_url( admin_url( 'admin.php?page=radm-pages&section=inquiries' ) ); ?>"
-           class="radm-tab" style="display:inline-flex; align-items:center; gap:6px;">
-            <span>Contact Inquiries</span>
-        </a>
+<!-- ── Top Header Action Row ───────────────────────────────────────── -->
+<?php if ( $active_tab !== 'users' ) : ?>
+<div class="radm-reg-topbar" style="justify-content:space-between;align-items:center;gap:12px;">
+    <div style="font-size:13px;color:var(--radm-text-muted);">
+        Click an event&rsquo;s registration count or <strong>View Users</strong> to manage its participants.
     </div>
     <a href="<?php echo esc_url( $create_url ); ?>" class="radm-btn radm-btn-primary">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
@@ -393,6 +432,7 @@ else :
         Create New Event
     </a>
 </div>
+<?php endif; ?>
 
 <!-- ── Events Tab ─────────────────────────────────────────────────────── -->
 <?php if ( $active_tab !== 'users' ) : ?>
@@ -443,9 +483,24 @@ else :
                 <?php foreach ( $events as $ev ) : ?>
                 <tr class="radm-event-row" data-id="<?php echo esc_attr( $ev['id'] ); ?>">
                     <td style="color:var(--radm-text-muted);font-weight:600;"><?php echo esc_html( $ev['num'] ); ?></td>
-                    <td style="font-weight:500;" class="radm-event-name"><?php echo esc_html( $ev['name'] ); ?></td>
+                    <td>
+                        <div style="font-weight:500;" class="radm-event-name"><?php echo esc_html( $ev['name'] ); ?></div>
+                        <div>
+                            <span class="radm-reg-mode-pill radm-reg-mode-pill--<?php echo esc_attr( $ev['registration_type'] ); ?>">
+                                <?php echo $ev['registration_type'] === 'external' ? 'External Link' : 'Internal Form'; ?>
+                            </span>
+                        </div>
+                    </td>
                     <td style="color:var(--radm-text-muted);"><?php echo esc_html( $ev['date'] ); ?></td>
-                    <td><?php echo esc_html( $ev['reg_count'] ); ?></td>
+                    <td>
+                        <a href="<?php echo esc_url( admin_url( 'admin.php?page=radm-registrations&radm_tab=users&event=' . $ev['id'] ) ); ?>"
+                           class="radm-reg-count-pill"
+                           title="View participants for <?php echo esc_attr( $ev['name'] ); ?>"
+                           style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;background:#FFF7ED;color:#C2410C;border:1px solid #FED7AA;font-weight:700;font-size:12.5px;text-decoration:none;">
+                            <?php echo esc_html( $ev['reg_count'] ); ?>
+                            <span style="font-weight:500;font-size:11.5px;">registered</span>
+                        </a>
+                    </td>
                     <td><span class="radm-badge <?php echo esc_attr( $ev['status'] ); ?>"><?php echo esc_html( ucfirst( $ev['status'] ) ); ?></span></td>
                     <td>
                         <div class="radm-action-group">
@@ -465,8 +520,10 @@ else :
                                     data-start="<?php echo esc_attr( $ev['start_time'] ?? '' ); ?>"
                                     data-end="<?php echo esc_attr( $ev['end_time'] ?? '' ); ?>"
                                     data-status="<?php echo esc_attr( $ev['status'] ); ?>"
+                                    data-reg-type="<?php echo esc_attr( $ev['registration_type'] ); ?>"
                                     data-use-google-form="<?php echo esc_attr( $ev['use_google_form'] ); ?>"
-                                    data-google-form-url="<?php echo esc_attr( $ev['google_form_url'] ); ?>">
+                                    data-google-form-url="<?php echo esc_attr( $ev['registration_link'] ); ?>"
+                                    data-reg-link="<?php echo esc_attr( $ev['registration_link'] ); ?>">
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
                                      stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                     <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/>
@@ -499,65 +556,41 @@ else :
     // ── Registered Users Tab ────────────────────────────────────────────
 ?>
 
-<!-- ── Registered Users Tab ───────────────────────────────────────────── -->
-
-<!-- ── Event Selector Dropdown Toolbar ────────────────────────────── -->
-<div style="display:flex; align-items:center; gap:12px; margin-bottom:16px; background:#fff; padding:12px 18px; border-radius:8px; border:1px solid var(--radm-border); flex-wrap:wrap; box-shadow:0 1px 3px rgba(0,0,0,0.03);">
-    <label for="radm-user-event-select" style="font-size:13px; font-weight:600; color:var(--radm-text); display:flex; align-items:center; gap:6px;">
-        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-        Select Event:
-    </label>
-    <select id="radm-user-event-select" class="radm-select" style="min-width:300px; max-width:100%;" onchange="location.href='admin.php?page=radm-registrations&radm_tab=users&event=' + this.value">
-        <option value="0">-- Choose an Event to View Registered Participants --</option>
-        <?php foreach ( $events as $ev ) : ?>
-            <option value="<?php echo esc_attr( $ev['id'] ); ?>" <?php selected( $event_id, $ev['id'] ); ?>>
-                <?php echo esc_html( $ev['name'] ); ?> (<?php echo esc_html( $ev['reg_count'] ); ?> registered &bull; <?php echo esc_html( $ev['date'] ); ?>)
-            </option>
-        <?php endforeach; ?>
-    </select>
-</div>
-
-<?php if ( $event_label ) : ?>
-<div class="radm-users-context-bar">
-    <a href="<?php echo esc_url( admin_url( 'admin.php?page=radm-registrations&radm_tab=events' ) ); ?>"
-       class="radm-back-link" style="font-size:13px;">
+<!-- ── Registered Users View ──────────────────────────────────────────── -->
+<div class="radm-users-context-bar" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+    <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+        <a href="<?php echo esc_url( admin_url( 'admin.php?page=radm-registrations&radm_tab=events' ) ); ?>"
+           class="radm-back-link" style="font-size:13px;">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
+                 stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/>
+            </svg>
+            Back to Events
+        </a>
+        <span class="radm-users-context-title">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
+                 stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/>
+                <circle cx="9" cy="7" r="4"/>
+                <path d="M23 21v-2a4 4 0 00-3-3.87"/>
+                <path d="M16 3.13a4 4 0 010 7.75"/>
+            </svg>
+            Event Participants: <strong><?php echo esc_html( $event_label ?: 'All Events' ); ?></strong>
+            <span class="radm-badge open" style="margin-left:6px;"><?php echo count( $users ); ?> total</span>
+        </span>
+    </div>
+    <a href="<?php echo esc_url( $create_url ); ?>" class="radm-btn radm-btn-primary radm-btn-sm">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
-             stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/>
+             stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="14" height="14">
+            <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
         </svg>
-        All Events
+        Create New Event
     </a>
-    <span class="radm-users-context-title">
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
-             stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/>
-            <circle cx="9" cy="7" r="4"/>
-            <path d="M23 21v-2a4 4 0 00-3-3.87"/>
-            <path d="M16 3.13a4 4 0 010 7.75"/>
-        </svg>
-        Registrations for: <strong><?php echo esc_html( $event_label ); ?></strong>
-    </span>
 </div>
-<?php endif; ?>
 
 <div class="radm-card">
 
-    <?php if ( empty( $users ) ) : ?>
-    <div class="radm-coming-soon">
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
-             stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/>
-            <circle cx="9" cy="7" r="4"/>
-            <path d="M23 21v-2a4 4 0 00-3-3.87"/>
-            <path d="M16 3.13a4 4 0 010 7.75"/>
-        </svg>
-        <h3>No Registrations Yet</h3>
-        <p><?php echo $event_label ? 'No one has registered for this event yet.' : 'Select an event from the Events tab to view its registered participants.'; ?></p>
-    </div>
-
-    <?php else : ?>
-
-    <!-- Toolbar: search + dropdown filters + add + export + count -->
+    <!-- Toolbar: always visible so filters, CSV export & Add Participant stay accessible -->
     <div class="radm-table-toolbar" style="flex-wrap:wrap; gap:12px;">
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; flex:1; min-width:280px;">
             <div class="radm-input-icon" style="max-width:240px; width:100%;">
@@ -569,12 +602,12 @@ else :
                        placeholder="Search participants…" style="font-size:13px;">
             </div>
 
-            <!-- Event Selector Dropdown -->
-            <select id="radm-users-event-filter" class="radm-input radm-select" style="max-width:210px; font-size:12.5px; height:38px;" onchange="window.location.href='<?php echo esc_url( admin_url('admin.php?page=radm-registrations&radm_tab=users') ); ?>&event=' + this.value;">
-                <option value="0" <?php selected( $event_id, 0 ); ?>>All Events (<?php echo count($events); ?>)</option>
+            <!-- Single Event Selector Dropdown -->
+            <select id="radm-users-event-filter" class="radm-input radm-select" style="max-width:230px; font-size:12.5px; height:38px;" onchange="window.location.href='<?php echo esc_url( admin_url( 'admin.php?page=radm-registrations&radm_tab=users' ) ); ?>&event=' + this.value;">
+                <option value="0" <?php selected( $event_id, 0 ); ?>>All Events (<?php echo count( $events ); ?>)</option>
                 <?php foreach ( $events as $ev_item ) : ?>
                     <option value="<?php echo esc_attr( $ev_item['id'] ); ?>" <?php selected( $event_id, $ev_item['id'] ); ?>>
-                        <?php echo esc_html( $ev_item['name'] ); ?>
+                        <?php echo esc_html( $ev_item['name'] ); ?> (<?php echo esc_html( $ev_item['reg_count'] ); ?>)
                     </option>
                 <?php endforeach; ?>
             </select>
@@ -588,14 +621,15 @@ else :
             </select>
 
             <!-- Status Filter Dropdown -->
-            <select id="radm-users-status-filter" class="radm-input radm-select" style="max-width:130px; font-size:12.5px; height:38px;">
+            <select id="radm-users-status-filter" class="radm-input radm-select" style="max-width:140px; font-size:12.5px; height:38px;">
                 <option value="">All Statuses</option>
                 <option value="confirmed">Confirmed</option>
+                <option value="pending">Pending</option>
                 <option value="attended">Attended</option>
-                <option value="cancelled">Cancelled</option>
             </select>
         </div>
-            <span class="radm-count-label" id="radm-users-count"><?php echo count( $users ); ?> participants</span>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <span class="radm-count-label" id="radm-users-count"><?php echo count( $users ); ?> participant<?php echo count( $users ) !== 1 ? 's' : ''; ?></span>
             <a href="<?php echo esc_url( admin_url( 'admin-ajax.php?action=radm_export_csv&nonce=' . wp_create_nonce( 'radm_nonce' ) . '&event_id=' . $event_id ) ); ?>"
                class="radm-btn radm-btn-outline radm-btn-sm" id="radm-export-csv">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
@@ -620,8 +654,23 @@ else :
         </div>
     </div>
 
+    <?php if ( empty( $users ) ) : ?>
+    <div class="radm-coming-soon" id="radm-users-empty-state">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
+             stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/>
+            <circle cx="9" cy="7" r="4"/>
+            <path d="M23 21v-2a4 4 0 00-3-3.87"/>
+            <path d="M16 3.13a4 4 0 010 7.75"/>
+        </svg>
+        <h3>No Registrations Yet</h3>
+        <p><?php echo $event_id > 0 ? 'No participants have registered for this event yet. Use Add Participant above to add someone manually.' : 'No participants found across events. Select a specific event or add a participant.'; ?></p>
+    </div>
+
+    <?php else : ?>
+
     <div class="radm-table-wrap">
-        <table class="radm-table" id="radm-users-table">
+        <table class="radm-table" id="radm-users-table" data-show-event="<?php echo $event_id === 0 ? '1' : '0'; ?>">
             <thead>
                 <tr>
                     <th style="width:42px;">#</th>
@@ -629,6 +678,11 @@ else :
                     <th>Phone Number</th>
                     <th>Email</th>
                     <th>Branch</th>
+                    <?php if ( $event_id === 0 ) : ?>
+                    <th>Event</th>
+                    <?php endif; ?>
+                    <th>Status</th>
+                    <th>Registered On</th>
                     <th style="width:100px;text-align:center;">Actions</th>
                 </tr>
             </thead>
@@ -640,6 +694,10 @@ else :
                             ? substr( $parts[0], 0, 1 ) . substr( $parts[1], 0, 1 )
                             : substr( $parts[0], 0, 2 )
                     );
+                    $row_event_id = $u['event_id'] ?: $event_id;
+                    $status_key   = strtolower( $u['status'] ?: 'confirmed' );
+                    $badge_cls    = in_array( $status_key, [ 'confirmed', 'attended' ], true ) ? 'open' : 'pending';
+                    $reg_date_fmt = ! empty( $u['submitted_at'] ) ? date( 'd M Y', strtotime( $u['submitted_at'] ) ) : '—';
                 ?>
                 <tr class="radm-user-row"
                     data-id="<?php echo esc_attr( $u['id'] ); ?>"
@@ -647,6 +705,8 @@ else :
                     data-phone="<?php echo esc_attr( $u['phone'] ); ?>"
                     data-email="<?php echo esc_attr( strtolower( $u['email'] ) ); ?>"
                     data-branch="<?php echo esc_attr( strtolower( $u['branch'] ) ); ?>"
+                    data-status="<?php echo esc_attr( $status_key ); ?>"
+                    data-event="<?php echo esc_attr( strtolower( $u['event_title'] ) ); ?>"
                     data-raw-name="<?php echo esc_attr( $u['name'] ); ?>"
                     data-raw-phone="<?php echo esc_attr( $u['phone'] ); ?>"
                     data-raw-email="<?php echo esc_attr( $u['email'] ); ?>"
@@ -678,13 +738,18 @@ else :
                         </a>
                     </td>
                     <td><span class="radm-branch-badge radm-cell-branch"><?php echo esc_html( $u['branch'] ); ?></span></td>
+                    <?php if ( $event_id === 0 ) : ?>
+                    <td style="font-size:12.5px;color:var(--radm-text-muted);"><?php echo esc_html( $u['event_title'] ); ?></td>
+                    <?php endif; ?>
+                    <td><span class="radm-badge <?php echo esc_attr( $badge_cls ); ?>"><?php echo esc_html( ucfirst( $status_key ) ); ?></span></td>
+                    <td style="font-size:12.5px;color:var(--radm-text-muted);white-space:nowrap;"><?php echo esc_html( $reg_date_fmt ); ?></td>
                     <td style="text-align:center;">
                         <div class="radm-action-group" style="justify-content:center;">
                             <button type="button"
                                     class="radm-icon-btn radm-icon-btn--edit radm-edit-user-btn"
                                     title="Edit participant"
                                     data-row-id="<?php echo esc_attr( $u['id'] ); ?>"
-                                    data-event-id="<?php echo esc_attr( $event_id ); ?>">
+                                    data-event-id="<?php echo esc_attr( $row_event_id ); ?>">
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
                                      stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                     <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/>
@@ -696,7 +761,7 @@ else :
                                     title="Delete participant"
                                     data-row-id="<?php echo esc_attr( $u['id'] ); ?>"
                                     data-label="<?php echo esc_attr( $u['name'] ); ?>"
-                                    data-event-id="<?php echo esc_attr( $event_id ); ?>">
+                                    data-event-id="<?php echo esc_attr( $row_event_id ); ?>">
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
                                      stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                     <polyline points="3 6 5 6 21 6"/>
@@ -742,6 +807,16 @@ endif;
         <div class="radm-modal-body">
             <input type="hidden" id="radm-modal-row-id" value="">
             <input type="hidden" id="radm-modal-event-id" value="">
+
+            <div class="radm-form-group" id="radm-modal-event-select-group" style="margin-bottom:16px;display:none;">
+                <label class="radm-label" for="radm-modal-event-select">Event <span class="req">*</span></label>
+                <select id="radm-modal-event-select" class="radm-input">
+                    <option value="">— Select Event —</option>
+                    <?php if ( isset( $events ) && is_array( $events ) ) : foreach ( $events as $ev_opt ) : ?>
+                        <option value="<?php echo esc_attr( $ev_opt['id'] ); ?>"><?php echo esc_html( $ev_opt['name'] ); ?></option>
+                    <?php endforeach; endif; ?>
+                </select>
+            </div>
 
             <div class="radm-form-group" style="margin-bottom:16px;">
                 <label class="radm-label" for="radm-modal-name">Full Name <span class="req">*</span></label>
@@ -884,18 +959,28 @@ endif;
             </div>
 
             <div class="radm-form-group" style="margin-bottom:16px;">
-                <label class="radm-label">Use Google Form? (External)</label>
-                <div class="radm-toggle-row" style="margin-top:4px;">
-                    <label class="radm-toggle">
-                        <input type="checkbox" id="radm-edit-use-google-form">
-                        <span class="radm-toggle-track"></span>
+                <label class="radm-label">Registration Type <span class="req">*</span></label>
+                <div class="radm-reg-type-grid" id="radm-edit-reg-type-grid">
+                    <label class="radm-reg-type-card">
+                        <input type="radio" name="radm_edit_reg_type" id="radm-edit-reg-type-internal" value="internal" checked>
+                        <div>
+                            <strong>Internal Registration</strong>
+                            <small>Website registration form</small>
+                        </div>
+                    </label>
+                    <label class="radm-reg-type-card">
+                        <input type="radio" name="radm_edit_reg_type" id="radm-edit-reg-type-external" value="external">
+                        <div>
+                            <strong>External Registration</strong>
+                            <small>External URL (e.g. Google Forms)</small>
+                        </div>
                     </label>
                 </div>
             </div>
 
-            <div class="radm-form-group" style="margin-bottom:16px;">
-                <label class="radm-label" for="radm-edit-google-form-url">Google Form URL</label>
-                <input type="url" id="radm-edit-google-form-url" class="radm-input" placeholder="https://docs.google.com/forms/...">
+            <div class="radm-form-group" id="radm-edit-ext-url-wrap" style="margin-bottom:16px; display:none;">
+                <label class="radm-label" for="radm-edit-google-form-url">External Registration URL <span class="req">*</span></label>
+                <input type="url" id="radm-edit-google-form-url" class="radm-input" placeholder="https://docs.google.com/forms/... or external registration URL">
             </div>
 
             <div class="radm-form-group" style="margin-bottom:4px;">
