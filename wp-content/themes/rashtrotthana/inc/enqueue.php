@@ -91,6 +91,26 @@ function rashtrotthana_enqueue_assets() {
         file_exists( $mobile_css_path ) ? (string) filemtime( $mobile_css_path ) : '1.0.0'
     );
 
+    // ── Site-Wide Unified V2 Design System (All Pages) ────────────────────────
+    $site_v2_css_path = get_template_directory() . '/assets/css/site-theme-v2.css';
+    wp_enqueue_style(
+        'rashtrotthana-site-theme-v2',
+        get_template_directory_uri() . '/assets/css/site-theme-v2.css',
+        array( 'rashtrotthana-mobile-responsive' ),
+        file_exists( $site_v2_css_path ) ? (string) filemtime( $site_v2_css_path ) : '1.0.0'
+    );
+
+    // ── Homepage Hero V2 ──────────────────────────────────────────────────────
+    if ( is_front_page() ) {
+        $hero_v2_css_path = get_template_directory() . '/assets/css/home-hero-v2.css';
+        wp_enqueue_style(
+            'rashtrotthana-home-hero-v2',
+            get_template_directory_uri() . '/assets/css/home-hero-v2.css',
+            array( 'rashtrotthana-site-theme-v2' ),
+            file_exists( $hero_v2_css_path ) ? (string) filemtime( $hero_v2_css_path ) : '1.0.0'
+        );
+    }
+
     // ── Activities Page ───────────────────────────────────────────────────────
     // NOTE: page-activities.css / page-activities.js do NOT exist yet.
     // They will be created when inline <style> and <script> blocks are

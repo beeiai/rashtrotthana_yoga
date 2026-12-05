@@ -825,17 +825,7 @@
         background: var(--color-cream);
     }
 
-    body.home .rs-site-header {
-        box-shadow: 0 12px 34px rgba(67, 43, 112, .12);
-    }
-
-    body.home .rs-navbar {
-        background: rgba(245, 246, 244, .62);
-        border-bottom-color: rgba(64, 78, 59, .16);
-        box-shadow: inset 0 -1px 0 rgba(255, 255, 255, .62);
-        -webkit-backdrop-filter: blur(22px) saturate(145%);
-        backdrop-filter: blur(22px) saturate(145%);
-    }
+    /* Navbar & header styling handled by home-hero-v2.css */
 
     body.home .rs-homepage {
         position: relative;
@@ -1001,20 +991,7 @@
         background: transparent;
     }
 
-    body.home .rs-value-card,
-    body.home .rs-activity-card,
-    body.home .rs-event-card,
-    body.home .rs-team-card,
-    body.home .rs-center-card,
-    body.home .rs-center-intro,
-    body.home .rs-center-locate {
-        border: 1px solid var(--home-line) !important;
-        background: transparent !important;
-        background-image: none !important;
-        box-shadow: 0 28px 46px rgba(64, 78, 59, .18), 0 10px 16px rgba(64, 78, 59, .08), inset 0 1px 0 rgba(255, 255, 255, .86), inset 0 -1px 0 rgba(64, 78, 59, .1);
-        -webkit-backdrop-filter: blur(26px);
-        backdrop-filter: blur(26px);
-    }
+    /* Surface card styling handled by site-theme-v2.css */
 
     body.home .rs-value-card::after,
     body.home .rs-activity-card::after,
@@ -1100,23 +1077,7 @@
         background: transparent;
     }
 
-    body.home .rs-stat-grid {
-        background: transparent !important;
-        background-image: none !important;
-        box-shadow: 0 22px 54px rgba(64, 78, 59, .22), inset 0 1px 0 rgba(255, 255, 255, .8);
-        color: var(--color-maroon);
-    }
-
-    body.home .rs-stat-grid h2,
-    body.home .rs-stat-grid p,
-    body.home .rs-stat-grid span,
-    body.home .rs-stat-grid strong {
-        color: var(--color-maroon);
-    }
-
-    body.home .rs-stat-grid strong {
-        text-shadow: 0 2px 10px rgba(255, 255, 255, .7);
-    }
+    /* Stat grid styling handled by site-theme-v2.css */
 
     body.home .rs-center-search-box input,
     body.home .rs-center-search input {
@@ -1149,9 +1110,7 @@
         mix-blend-mode: screen;
     }
 
-    body.home .rs-footer {
-        background: #404E3B;
-    }
+    /* Footer styling handled by site-theme-v2.css */
 
     /* ============================================================
        FOUNDER SECTION (Home Page)
@@ -1357,23 +1316,7 @@
 
     /* Hero composition handled cleanly by theme-refresh.css */
 
-    body.home .rs-btn,
-    body.home .rs-center-intro .rs-center-button,
-    body.home .rs-center-card .rs-center-button,
-    body.home .rs-register-button {
-        border-color: #7B9669 !important;
-        background: #7B9669 !important;
-        color: #fff !important;
-    }
-
-    body.home .rs-btn:hover,
-    body.home .rs-center-intro .rs-center-button:hover,
-    body.home .rs-center-card:hover .rs-center-button,
-    body.home .rs-register-button:hover {
-        background: #7B9669 !important;
-        color: #fff !important;
-        box-shadow: 0 12px 26px rgba(64, 78, 59, .32), 0 0 18px rgba(64, 78, 59, .2);
-    }
+    /* Button styling handled by site-theme-v2.css */
 
     body.home .rs-menu-toggle {
         border-color: #7B9669;
@@ -1394,17 +1337,7 @@
         border-color: #7B9669 !important;
     }
 
-    body.home .rs-navigation .rs-nav-link {
-        padding: 28px 4px;
-        font-size: 1rem !important;
-    }
-
-    @media (max-width: 900px) {
-        body.home .rs-navigation .rs-nav-link {
-            padding: 14px 18px;
-            font-size: 1rem !important;
-        }
-    }
+    /* Navbar link sizing handled by home-hero-v2.css */
 
     @media (hover: hover) and (pointer: fine) {
         body.home .rs-value-card,
@@ -1600,21 +1533,7 @@
             transform: translateZ(22px) rotateZ(-2deg) scale(1.08);
         }
 
-        body.home .rs-homepage h1:hover,
-        body.home .rs-homepage h2:hover,
-        body.home .rs-homepage h3:hover,
-        body.home .rs-homepage .rs-kicker:hover,
-        body.home .rs-homepage .rs-hero-eyebrow:hover {
-            color: #7B9669;
-            transform: translate3d(7px, -5px, 0) scale(1.025);
-            text-shadow: 0 8px 18px rgba(64, 78, 59, .22), 0 0 14px rgba(123, 150, 105, .2);
-        }
-
-        body.home .rs-homepage p:hover {
-            transform: translate3d(4px, -2px, 0);
-            color: #404E3B;
-            text-shadow: 0 4px 12px rgba(255, 255, 255, .9);
-        }
+        /* Subtle hover transitions handled by site-theme-v2.css */
 
         body.home .rs-homepage .rs-section-row h2::before,
         body.home .rs-homepage .rs-value-card::before {

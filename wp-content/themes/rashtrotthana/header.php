@@ -121,48 +121,21 @@ try {
 
 <style>
 body {
-    background-image: url('<?php echo esc_url( get_template_directory_uri() . '/assets/images/watercolor-bg.jpg?v=' . filemtime( get_template_directory() . '/assets/images/watercolor-bg.jpg' ) ); ?>') !important;
+    background-color: #f7f5ee !important;
+    background-image:
+        radial-gradient(circle at 18% 18%, rgba(252, 251, 247, 0.72) 0%, rgba(247, 245, 238, 0.52) 55%, rgba(237, 242, 229, 0.65) 100%),
+        url('<?php echo esc_url( get_template_directory_uri() . '/assets/images/hero-flow/hero-ambient-bg.jpg?v=' . filemtime( get_template_directory() . '/assets/images/hero-flow/hero-ambient-bg.jpg' ) ); ?>') !important;
+    background-size: cover !important;
+    background-position: center top !important;
+    background-attachment: fixed !important;
 }
 body::before {
-    background-image: url('<?php echo esc_url( get_template_directory_uri() . '/assets/images/watercolor-bg.jpg?v=' . filemtime( get_template_directory() . '/assets/images/watercolor-bg.jpg' ) ); ?>') !important;
-}
-@media (min-width: 901px), (min-aspect-ratio: 1/1) {
-    body {
-        background-image: url('<?php echo esc_url( get_template_directory_uri() . '/assets/images/watercolor-bg-wide.jpg?v=' . filemtime( get_template_directory() . '/assets/images/watercolor-bg-wide.jpg' ) ); ?>') !important;
-    }
-    body::before {
-        background-image: url('<?php echo esc_url( get_template_directory_uri() . '/assets/images/watercolor-bg-wide.jpg?v=' . filemtime( get_template_directory() . '/assets/images/watercolor-bg-wide.jpg' ) ); ?>') !important;
-    }
-}
-.rs-site-header{position:sticky;top:0;z-index:1100;box-shadow:none}
-/* Scroll-activated navbar liquid glass */
-.rs-site-header.is-scrolled .rs-navbar {
-    background: linear-gradient(135deg, rgba(255, 255, 255, 0.88) 0%, rgba(245, 248, 244, 0.68) 100%) !important;
-    box-shadow: 0 16px 40px rgba(64, 78, 59, .14), inset 0 1.5px 1.5px #fff !important;
-    -webkit-backdrop-filter: blur(28px) saturate(180%) !important;
-    backdrop-filter: blur(28px) saturate(180%) !important;
-}
-.rs-site-header.is-scrolled .rs-navbar-inner {
-    min-height: 62px;
-    transition: min-height 260ms ease;
-}
-.rs-brand img {
-    height: auto;
-    max-height: 52px !important;
-    width: auto !important;
-    max-width: 260px;
-    object-fit: contain;
-}
-@media (min-width: 1051px) {
-    .rs-nav-link { font-size: 1.0rem !important; font-weight: 700 !important; }
-    .rs-brand img { max-height: 54px !important; max-width: 270px !important; }
-}
-@media (max-width: 600px) {
-    .rs-brand img { max-height: 44px !important; max-width: 190px !important; }
-}
-@media (max-width: 992px) {
-    .rs-navbar-inner { min-height: 62px !important; }
-    .rs-brand img { max-height: 42px !important; }
+    background-color: #f7f5ee !important;
+    background-image:
+        radial-gradient(circle at 18% 18%, rgba(252, 251, 247, 0.72) 0%, rgba(247, 245, 238, 0.52) 55%, rgba(237, 242, 229, 0.65) 100%),
+        url('<?php echo esc_url( get_template_directory_uri() . '/assets/images/hero-flow/hero-ambient-bg.jpg?v=' . filemtime( get_template_directory() . '/assets/images/hero-flow/hero-ambient-bg.jpg' ) ); ?>') !important;
+    background-size: cover !important;
+    background-position: center top !important;
 }
 </style>
 
@@ -175,13 +148,14 @@ body::before {
             <a class="rs-brand" href="<?php echo esc_url(home_url('/')); ?>">
                 <img src="<?php echo esc_url( get_template_directory_uri() . '/assets/images/rashtrotthana-logo.png?v=' . filemtime( get_template_directory() . '/assets/images/rashtrotthana-logo.png' ) ); ?>" alt="Rashtrotthana Yogic Sciences and Research Institute">
             </a>
+            <span class="rs-brand-divider" aria-hidden="true"></span>
             <button class="rs-menu-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false" aria-controls="rs-site-nav">
                 <span></span><span></span><span></span>
             </button>
             <div class="rs-navigation" id="rs-site-nav">
                 <a class="rs-nav-link<?php echo is_front_page() ? ' active' : ''; ?>" href="<?php echo esc_url(home_url('/')); ?>">Home</a>
                 <a class="rs-nav-link<?php echo is_page('about-us') ? ' active' : ''; ?>" href="<?php echo esc_url(home_url('/about-us/')); ?>">About Us</a>
-                <a class="rs-nav-link<?php echo is_page('activities') ? ' active' : ''; ?>" href="<?php echo esc_url(home_url('/activities/')); ?>">Activities</a>
+                <a class="rs-nav-link<?php echo is_page('activities') ? ' active' : ''; ?>" href="<?php echo esc_url(home_url('/activities/')); ?>">Activities <svg class="rs-nav-chevron" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></a>
                 <a class="rs-nav-link<?php echo is_page('centers') ? ' active' : ''; ?>" href="<?php echo esc_url(home_url('/centers/')); ?>">Centers</a>
                 <a class="rs-nav-link<?php echo is_page('events') ? ' active' : ''; ?>" href="<?php echo esc_url(home_url('/events/')); ?>">Events</a>
                 <a class="rs-nav-link<?php echo is_page('gallery') ? ' active' : ''; ?>" href="<?php echo esc_url(home_url('/gallery/')); ?>">Gallery</a>
