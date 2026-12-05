@@ -507,15 +507,18 @@ html body textarea:focus {
 /* --------------------------------------------------------------------------
    7. Unified Deep Forest Footer & WhatsApp Float (All Pages)
    -------------------------------------------------------------------------- */
-html body .rs-footer {
+html body.home .rs-footer,
+html body:not(.home) .rs-footer {
     width: calc(100% - clamp(24px, 4vw, 64px)) !important;
     max-width: 1320px !important;
     margin: 2rem auto 1.5rem !important;
     border-radius: 26px !important;
-    background: linear-gradient(135deg, #1d5631 0%, #153e23 100%) !important;
+    background: linear-gradient(135deg, #1b4d2c 0%, #12371f 100%) !important;
     border: 1px solid rgba(255, 255, 255, 0.18) !important;
-    box-shadow: 0 24px 60px rgba(20, 44, 28, 0.22) !important;
-    color: #e8efe6 !important;
+    box-shadow: 0 24px 60px rgba(15, 36, 22, 0.24) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    color: #ffffff !important;
 }
 
 html body .rs-footer .rs-container {
@@ -528,32 +531,98 @@ html body .rs-footer .rs-container {
     max-width: 100% !important;
 }
 
+html body .rs-footer h2,
+html body .rs-footer h3,
+html body .rs-footer h4 {
+    color: #ffffff !important;
+    font-weight: 700 !important;
+    font-size: 1.1rem !important;
+}
+
 html body .rs-footer a,
 html body .rs-footer p,
 html body .rs-footer span,
 html body .rs-footer-tagline,
 html body .rs-footer-contact-text,
 html body .rs-footer-contact-link {
-    color: #e8efe6 !important;
-}
-
-html body .rs-footer-contact-icon {
-    color: #bdd1ad !important;
-}
-
-html body .rs-footer-contact-link:hover,
-html body .rs-footer a:hover {
     color: #ffffff !important;
+    font-size: 0.95rem !important;
 }
 
-html body .rs-socials a {
+html body .rs-footer .rs-footer-grid > div:nth-child(2) a {
+    display: block !important;
+    padding: 4px 0 !important;
+    font-weight: 500 !important;
+}
+
+html body .rs-footer a:hover,
+html body .rs-footer-contact-link:hover {
+    color: #e2ecd0 !important;
+}
+
+html body .rs-footer span.rs-footer-contact-icon {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 32px !important;
+    height: 32px !important;
+    border-radius: 50% !important;
+    background: rgba(255, 255, 255, 0.16) !important;
+    border: 1px solid rgba(255, 255, 255, 0.28) !important;
+    color: #ffffff !important;
+    margin: 0 !important;
+    flex-shrink: 0 !important;
+}
+
+html body .rs-footer span.rs-footer-contact-icon svg {
+    width: 16px !important;
+    height: 16px !important;
+    fill: none !important;
+    stroke: #ffffff !important;
+    stroke-width: 2.2 !important;
+}
+
+html body .rs-footer .rs-socials a {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 40px !important;
+    height: 40px !important;
+    border-radius: 50% !important;
     background: #ffffff !important;
-    color: #1d5631 !important;
+    color: #1b4d2c !important;
+    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.20) !important;
+    margin: 0 !important;
 }
 
-html body .rs-socials a:hover {
+html body .rs-footer .rs-socials a:hover {
     background: #e2ecd0 !important;
-    color: #153e23 !important;
+    color: #12371f !important;
+    transform: translateY(-2px) !important;
+    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.28) !important;
+}
+
+html body .rs-footer .rs-socials svg {
+    width: 19px !important;
+    height: 19px !important;
+    display: block !important;
+}
+
+html body .rs-footer .rs-socials svg[fill="none"] {
+    fill: none !important;
+    stroke: currentColor !important;
+}
+
+html body .rs-footer .rs-socials svg[fill="currentColor"] {
+    fill: currentColor !important;
+    stroke: none !important;
+}
+
+html body .rs-footer .rs-footer-bottom,
+html body .rs-footer .rs-footer-bottom span {
+    border-top-color: rgba(255, 255, 255, 0.22) !important;
+    color: #ffffff !important;
+    font-size: 0.88rem !important;
 }
 
 html body .rs-whatsapp-float {
