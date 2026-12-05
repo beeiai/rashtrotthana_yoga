@@ -9,7 +9,7 @@
     position: relative;
     width: 100%;
     overflow: hidden;
-    padding: 118px 0 46px;
+    padding: 128px 0 46px;
     background: radial-gradient(circle at 18% 24%, #fcfbf7 0%, #f7f5ee 48%, #edf2e5 100%);
     z-index: 2;
 }
@@ -631,7 +631,7 @@ body.home .rs-hero-v2 p:hover {
    -------------------------------------------------------------------------- */
 @media (max-width: 992px) {
     .rs-hero-v2 {
-        padding: 96px 0 36px;
+        padding: 114px 0 36px;
     }
 
     .rs-hero-v2-inner {
@@ -662,7 +662,7 @@ body.home .rs-hero-v2 p:hover {
 
 @media (max-width: 600px) {
     .rs-hero-v2 {
-        padding: 86px 0 28px;
+        padding: 108px 0 28px;
     }
 
     .rs-hero-v2-title {

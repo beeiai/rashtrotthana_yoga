@@ -29,10 +29,10 @@ $whatsapp_num  = function_exists('get_field') ? (get_field('ry_whatsapp_number',
 .rs-socials a{display:grid!important;place-items:center;width:34px;height:34px;border-radius:50%;background:#ffffff;color:#404E3B!important;transition:transform .2s ease,background .2s ease,color .2s ease;text-decoration:none}
 .rs-socials a:hover{transform:translateY(-2px);background:#f5f6f4;color:#7B9669!important;box-shadow:0 4px 12px rgba(0,0,0,.2)}
 .rs-socials svg{width:18px;height:18px}
-.rs-whatsapp-float{position:fixed;right:24px;bottom:24px;z-index:1090;display:flex;align-items:center;justify-content:center;width:58px;height:58px;border-radius:50%;background:transparent;box-shadow:0 8px 24px rgba(0,0,0,.18),0 4px 12px rgba(37,211,102,.35);transition:transform 220ms cubic-bezier(.34,1.56,.64,1),box-shadow 220ms ease;text-decoration:none;line-height:0}
-.rs-whatsapp-float:hover{transform:translateY(-4px) scale(1.08);box-shadow:0 14px 28px rgba(0,0,0,.22),0 6px 18px rgba(37,211,102,.45)}
-.rs-whatsapp-float img{width:100%;height:100%;display:block;object-fit:contain;border-radius:50%;pointer-events:none}
-@media(max-width:600px){.rs-whatsapp-float{right:12px;bottom:12px;width:48px;height:48px}}
+.rs-whatsapp-float{position:fixed;right:24px;bottom:24px;z-index:1090;display:flex;align-items:center;justify-content:center;width:58px;height:58px;border-radius:50%;background:linear-gradient(135deg,#25D366 0%,#1EBE5D 100%);color:#ffffff;border:3px solid #ffffff;box-shadow:0 10px 26px rgba(20,40,25,.22),0 4px 12px rgba(37,211,102,.32);transition:transform 220ms cubic-bezier(.34,1.56,.64,1),box-shadow 220ms ease;text-decoration:none;line-height:0}
+.rs-whatsapp-float:hover{transform:translateY(-4px) scale(1.08);box-shadow:0 14px 30px rgba(20,40,25,.26),0 6px 18px rgba(37,211,102,.42)}
+.rs-whatsapp-float svg{width:31px;height:31px;display:block;fill:#ffffff;flex-shrink:0;pointer-events:none}
+@media(max-width:600px){.rs-whatsapp-float{right:14px;bottom:14px;width:50px;height:50px}.rs-whatsapp-float svg{width:26px;height:26px}}
 </style>
 <footer class="rs-footer">
     <div class="rs-container rs-footer-grid" style="grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));">
@@ -99,7 +99,9 @@ $whatsapp_num  = function_exists('get_field') ? (get_field('ry_whatsapp_number',
     <div class="rs-container rs-footer-bottom"><span>&copy; <?php echo esc_html( date( 'Y' ) ); ?> Rashtrotthana Parishat. All Rights Reserved.</span><span>Privacy Policy &nbsp;|&nbsp; Terms &amp; Conditions</span></div>
 </footer>
 <a class="rs-whatsapp-float" href="https://wa.me/<?php echo esc_attr( preg_replace('/[^0-9]/', '', $whatsapp_num) ); ?>" target="_blank" rel="noopener noreferrer" aria-label="Contact us on WhatsApp">
-    <img src="<?php echo esc_url( get_template_directory_uri() . '/assets/images/whatsapp-icon.png' ); ?>" alt="WhatsApp" width="58" height="58">
+    <svg viewBox="0 0 32 32" width="31" height="31" fill="currentColor" aria-hidden="true">
+        <path d="M16.004 3.2c-7.062 0-12.8 5.738-12.8 12.8 0 2.256.592 4.458 1.716 6.398L3.1 28.8l6.584-1.726A12.745 12.745 0 0 0 16.004 28.8c7.062 0 12.8-5.738 12.8-12.8s-5.738-12.8-12.8-12.8zm0 23.418c-1.91 0-3.782-.514-5.418-1.484l-.388-.23-4.028 1.056 1.074-3.926-.252-.402a10.562 10.562 0 0 1-1.618-5.632c0-5.862 4.77-10.632 10.632-10.632 5.862 0 10.632 4.77 10.632 10.632 0 5.862-4.77 10.618-10.634 10.618zm5.83-7.954c-.32-.16-1.892-.934-2.186-1.04-.292-.106-.506-.16-.72.16-.214.32-.826 1.04-1.012 1.254-.186.214-.374.24-.694.08-.32-.16-1.35-.498-2.572-1.586-.95-.848-1.592-1.896-1.778-2.216-.186-.32-.02-.492.14-.652.144-.144.32-.374.48-.56.16-.186.214-.32.32-.534.106-.214.054-.4-.026-.56-.08-.16-.72-1.734-.986-2.374-.26-.624-.524-.54-.72-.55h-.614c-.214 0-.56.08-.854.4-.294.32-1.12 1.094-1.12 2.668 0 1.574 1.146 3.094 1.306 3.308.16.214 2.256 3.446 5.466 4.832.764.33 1.36.526 1.824.674.766.244 1.464.21 2.016.126.614-.092 1.892-.774 2.158-1.52.266-.748.266-1.388.186-1.522-.08-.134-.294-.214-.614-.374z"/>
+    </svg>
 </a>
 
 <?php wp_footer(); ?>

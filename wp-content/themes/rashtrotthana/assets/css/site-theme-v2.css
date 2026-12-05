@@ -49,7 +49,7 @@ html body .rs-homepage {
 }
 
 html body:not(.home) {
-    padding-top: 96px !important;
+    padding-top: 106px !important;
 }
 
 /* --------------------------------------------------------------------------
@@ -61,7 +61,7 @@ html body .rs-site-header {
     left: 0 !important;
     right: 0 !important;
     z-index: 1100 !important;
-    padding: 18px clamp(16px, 3vw, 40px) 0 !important;
+    padding: 28px clamp(16px, 3vw, 40px) 0 !important;
     background: transparent !important;
     box-shadow: none !important;
 }
@@ -557,9 +557,23 @@ html body .rs-socials a:hover {
 }
 
 html body .rs-whatsapp-float {
-    background: #25d366 !important;
+    background: linear-gradient(135deg, #25D366 0%, #1EBE5D 100%) !important;
+    color: #ffffff !important;
     border: 3px solid #ffffff !important;
-    box-shadow: 0 10px 26px rgba(20, 40, 25, 0.22) !important;
+    box-shadow: 0 10px 26px rgba(20, 40, 25, 0.22), 0 4px 12px rgba(37, 211, 102, 0.32) !important;
+}
+
+html body .rs-whatsapp-float:hover {
+    background: linear-gradient(135deg, #2be070 0%, #17a851 100%) !important;
+    box-shadow: 0 14px 30px rgba(20, 40, 25, 0.26), 0 6px 18px rgba(37, 211, 102, 0.42) !important;
+}
+
+html body .rs-whatsapp-float svg {
+    width: 31px !important;
+    height: 31px !important;
+    display: block !important;
+    fill: #ffffff !important;
+    flex-shrink: 0;
 }
 
 /* --------------------------------------------------------------------------
@@ -586,11 +600,11 @@ html body .rs-whatsapp-float {
 
 @media (max-width: 992px) {
     html body:not(.home) {
-        padding-top: 78px !important;
+        padding-top: 96px !important;
     }
 
     html body .rs-site-header {
-        padding: 10px 12px 0 !important;
+        padding: 24px 12px 0 !important;
     }
 
     html body .rs-navbar {
@@ -630,5 +644,27 @@ html body .rs-whatsapp-float {
 
     html body .rs-menu-toggle span {
         background: #1d5631 !important;
+    }
+}
+
+@media (max-width: 600px) {
+    html body:not(.home) {
+        padding-top: 94px !important;
+    }
+
+    html body .rs-site-header {
+        padding: 22px 10px 0 !important;
+    }
+
+    html body .rs-whatsapp-float {
+        right: 14px !important;
+        bottom: 14px !important;
+        width: 50px !important;
+        height: 50px !important;
+    }
+
+    html body .rs-whatsapp-float svg {
+        width: 26px !important;
+        height: 26px !important;
     }
 }
