@@ -1,60 +1,11 @@
 document.addEventListener('DOMContentLoaded', function () {
   const button = document.querySelector('.rs-menu-toggle');
   const menu = document.querySelector('.rs-navigation');
-  const header = document.querySelector('.rs-site-header');
-
   if (button && menu) {
-    function setNavState(isOpen) {
-      menu.classList.toggle('is-open', isOpen);
+    button.addEventListener('click', function () {
+      const isOpen = menu.classList.toggle('is-open');
       button.setAttribute('aria-expanded', String(isOpen));
-      button.classList.toggle('is-active', isOpen);
-      document.body.classList.toggle('rs-nav-open', isOpen);
-    }
-
-    button.addEventListener('click', function (e) {
-      e.preventDefault();
-      e.stopPropagation();
-      const isOpen = !menu.classList.contains('is-open');
-      setNavState(isOpen);
     });
-
-    // Handle tapping navigation links
-    menu.querySelectorAll('.rs-nav-link').forEach(function (link) {
-      link.addEventListener('click', function (e) {
-        var href = link.getAttribute('href');
-        var isLocalAnchor = href && (href.startsWith('#') || (href.includes('#') && href.split('#')[0] === window.location.pathname));
-        if (isLocalAnchor) {
-          setNavState(false);
-        } else {
-          // For full page transitions, do not set display:none synchronously
-          // so that touch/mobile browsers do not abort the navigation
-          button.setAttribute('aria-expanded', 'false');
-          button.classList.remove('is-active');
-        }
-      });
-    });
-
-    // Close on click outside
-    document.addEventListener('click', function (e) {
-      if (menu.classList.contains('is-open') && header && !header.contains(e.target)) {
-        setNavState(false);
-      }
-    });
-
-    // Close on Escape key
-    document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && menu.classList.contains('is-open')) {
-        setNavState(false);
-        button.focus();
-      }
-    });
-
-    // Close when window resized to desktop
-    window.addEventListener('resize', function () {
-      if (window.innerWidth > 992 && menu.classList.contains('is-open')) {
-        setNavState(false);
-      }
-    }, { passive: true });
   }
 
   const innerPage = document.querySelector('body:not(.home) main[class$="-page"]');
@@ -79,46 +30,20 @@ document.addEventListener('DOMContentLoaded', function () {
 
   const slides = Array.from(slideshow.querySelectorAll('.rs-hero-slide'));
   const dots = Array.from(slideshow.querySelectorAll('.rs-hero-slide-dots button'));
-  const interval = Number(slideshow.dataset.slideInterval) || 4500;
+  const interval = Number(slideshow.dataset.slideInterval) || 4000;
   let current = 0;
-  let prevIndex = -1;
-  let timer = null;
-  let cleanupTimeout = null;
+  let timer;
 
   function showSlide(index) {
-    const nextIndex = (index + slides.length) % slides.length;
-    if (nextIndex === current && prevIndex !== -1) return;
-
-    prevIndex = current;
-    current = nextIndex;
-
-    slides.forEach(function (slide, i) {
-      if (i === current) {
-        slide.classList.remove('is-previous');
-        slide.classList.add('is-active');
-      } else if (i === prevIndex) {
-        slide.classList.remove('is-active');
-        slide.classList.add('is-previous');
-      } else {
-        slide.classList.remove('is-active');
-        slide.classList.remove('is-previous');
-      }
+    current = (index + slides.length) % slides.length;
+    slides.forEach(function (slide, slideIndex) {
+      slide.classList.toggle('is-active', slideIndex === current);
     });
-
     dots.forEach(function (dot, dotIndex) {
       const active = dotIndex === current;
       dot.classList.toggle('is-active', active);
       dot.setAttribute('aria-current', active ? 'true' : 'false');
     });
-
-    if (cleanupTimeout) clearTimeout(cleanupTimeout);
-    cleanupTimeout = setTimeout(function () {
-      slides.forEach(function (slide, i) {
-        if (i !== current) {
-          slide.classList.remove('is-previous');
-        }
-      });
-    }, 1300);
   }
 
   function startSlideshow() {
@@ -163,7 +88,19 @@ document.addEventListener('DOMContentLoaded', function () {
     if (eventSearchButton) eventSearchButton.addEventListener('click', filterEvents);
   }
 
-
+  const resourcePage = document.querySelector('.rs-resources-page');
+  if (resourcePage) {
+    const search = resourcePage.querySelector('.rs-resource-search input');
+    const cards = Array.from(resourcePage.querySelectorAll('[data-category]'));
+    if (search) {
+      search.addEventListener('input', function () {
+        const query = search.value.toLowerCase().trim();
+        cards.forEach(function (card) {
+          card.hidden = Boolean(query) && !card.textContent.toLowerCase().includes(query);
+        });
+      });
+    }
+  }
 
   const galleryPage = document.querySelector('.rs-gallery-page');
   if (galleryPage) {

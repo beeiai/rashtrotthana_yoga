@@ -12,10 +12,39 @@
 
   /* Skip if page is not the homepage */
   if (!document.querySelector('.rs-homepage')) return;
-  var reducedMotion = false;
+  var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  /* 1. CUSTOM CURSOR REMOVED */
+  /* ─────────────────────────────────────────────────────────────
+     1. CUSTOM CURSOR (fine pointer only)
+  ───────────────────────────────────────────────────────────── */
+  if (!reducedMotion && window.matchMedia('(pointer: fine)').matches) {
+    var dot  = document.createElement('div');
+    var ring = document.createElement('div');
+    dot.className  = 'rse-cursor-dot';
+    ring.className = 'rse-cursor-ring';
+    document.body.appendChild(dot);
+    document.body.appendChild(ring);
 
+    var mx = 0, my = 0, rx = 0, ry = 0;
+
+    document.addEventListener('mousemove', function (e) {
+      mx = e.clientX; my = e.clientY;
+      dot.style.transform = 'translate(' + mx + 'px,' + my + 'px) translate(-50%,-50%)';
+    });
+
+    (function animRing() {
+      rx += (mx - rx) * 0.14;
+      ry += (my - ry) * 0.14;
+      ring.style.transform = 'translate(' + rx + 'px,' + ry + 'px) translate(-50%,-50%)';
+      requestAnimationFrame(animRing);
+    })();
+
+    var interactables = 'a, button, .rs-btn, .rs-activity-card, .rs-event-card, .rs-center-card, .rs-team-card, .rs-value-card, .rs-gallery-grid img, .rs-outline-link';
+    document.querySelectorAll(interactables).forEach(function (el) {
+      el.addEventListener('mouseenter', function () { dot.classList.add('is-hovering'); ring.classList.add('is-hovering'); });
+      el.addEventListener('mouseleave', function () { dot.classList.remove('is-hovering'); ring.classList.remove('is-hovering'); });
+    });
+  }
 
   /* ─────────────────────────────────────────────────────────────
      2. SCROLL-REVEAL  (IntersectionObserver)
@@ -174,22 +203,18 @@
         if (!entry.isIntersecting) return;
         obs.unobserve(entry.target);
         var el     = entry.target;
-        if (el.dataset.counting) return;
-        el.dataset.counting = 'true';
         var target = parseInt(el.dataset.count, 10);
         var suffix = el.dataset.suffix || '';
-        var dur    = 1800;
+        var dur    = reducedMotion ? 0 : 1800;
         var start  = performance.now();
         (function step(now) {
-          var elapsed = now - start;
-          var p    = Math.min(elapsed / dur, 1);
-          var currentVal = Math.round(ease * target);
-          var noComma = target === 1972 || el.getAttribute('data-no-comma') === 'true' || (target >= 1900 && target <= 2099);
-          el.textContent = (noComma ? String(currentVal) : currentVal.toLocaleString()) + suffix;
+          var p    = Math.min((now - start) / dur, 1);
+          var ease = p === 1 ? 1 : 1 - Math.pow(2, -10 * p);
+          el.textContent = Math.round(ease * target) + suffix;
           if (p < 1) requestAnimationFrame(step);
         })(performance.now());
       });
-    }, { threshold: 0.1 });
+    }, { threshold: 0.3 });
     statEls.forEach(function (el) { statObserver.observe(el); });
   }
 

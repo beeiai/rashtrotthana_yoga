@@ -8,15 +8,14 @@
 /* ============================================================
    Centers Page — Synced Background with Homepage & About Us
    ============================================================ */
-.rs-centers-page::before, .rs-centers-page::after { display: none !important; }
-
 .rs-centers-page {
-    background: transparent !important;
-    background-image: none !important;
     position: relative;
     isolation: isolate;
-    overflow-x: hidden;
     color: var(--color-text);
+    background: 
+        linear-gradient(rgba(255, 255, 255, 0.82), rgba(255, 255, 255, 0.82)),
+        url("<?php echo esc_url( get_template_directory_uri() . '/assets/images/bg.jpg' ); ?>") center top / cover fixed no-repeat !important;
+    animation: rs-nature-drift 24s ease-in-out infinite alternate;
 }
 .rs-centers-page::before,
 .rs-centers-page::after {
@@ -36,14 +35,14 @@
     width: 100%; height: 100%;
     border-radius: 0;
     background:
-        radial-gradient(circle at 8% 8%, rgba(186, 200, 177, .18), transparent 26rem),
-        radial-gradient(circle at 92% 16%, rgba(123, 150, 105, .14), transparent 30rem);
+        radial-gradient(circle at 8% 8%, rgba(249, 183, 42, .18), transparent 26rem),
+        radial-gradient(circle at 92% 16%, rgba(243, 106, 33, .14), transparent 30rem);
     filter: none;
     opacity: 1;
 }
 .rs-centers-page::after {
     top: 55rem; right: -15rem;
-    background: radial-gradient(circle, rgba(186, 200, 177, .22), transparent 68%);
+    background: radial-gradient(circle, rgba(249, 183, 42, .22), transparent 68%);
     animation: rsa-atmosphere-pulse 5s ease-in-out infinite alternate;
 }
 @keyframes rs-nature-drift {
@@ -55,206 +54,451 @@
     100% { opacity: .6;  transform: scale(1.08); }
 }
 @media (prefers-reduced-motion: reduce) {
-    .rs-centers-page {
-    background: transparent !important;
-    background-image: none !important;
-
-}
+    .rs-centers-page { animation: none; }
     .rs-centers-page::after { animation: none; }
 }
 </style>
 
 <?php
-/**
- * Centers data — loaded from data/centers-data.php.
- * To swap in DB data, update rs_get_centers() in inc/data-helpers.php.
- */
-$centers = rs_get_centers();
-
-
-
-/**
- * Helper: Retrieve formatted weekly operation hours for a center
- */
-if ( ! function_exists( 'rs_get_center_op_hours' ) ) {
-    function rs_get_center_op_hours( $center ) {
-        if ( ! empty( $center['operation_hours'] ) ) {
-            return $center['operation_hours'];
-        }
-        $cid = ! empty( $center['id'] ) ? $center['id'] : '';
-        if ( in_array( $cid, array( 'indiranagar', 'koramangala', 'whitefield', 'bellandur', 'hsrlayout' ) ) ) {
-            return 'Mon – Sat: 6:00 AM – 9:00 PM | Sun: 6:30 AM – 1:00 PM';
-        } elseif ( in_array( $cid, array( 'malleswaram', 'jayanagar', 'basavanagudi', 'jpnagar', 'banashankari' ) ) ) {
-            return 'Mon – Sat: 5:30 AM – 8:30 PM | Sun: 6:00 AM – 1:00 PM';
-        } elseif ( in_array( $cid, array( 'peenya' ) ) ) {
-            return 'Mon – Sat: 6:00 AM – 8:30 PM | Sun: Closed (Facility Maintenance)';
-        } else {
-            return 'Mon – Sat: 5:30 AM – 8:30 PM | Sun: 6:00 AM – 12:30 PM';
-        }
-    }
-}
-
-/**
- * Helper: Retrieve rich, comprehensive activity schedules for each center
- */
-if ( ! function_exists( 'rs_get_center_detailed_activities' ) ) {
-    function rs_get_center_detailed_activities( $center ) {
-        if ( empty( $center['programs'] ) ) {
-            return array();
-        }
-        $activities = array();
-        foreach ( $center['programs'] as $prog ) {
-            $activities[] = array(
-                'name'    => $prog,
-                'badge'   => 'Certified Activity',
-                'days'    => 'Weekly Batches',
-                'timings' => 'Morning & Evening Batches',
-                'dates'   => 'Ongoing admissions',
-                'desc'    => 'Official certified instruction in ' . $prog . ' at ' . ( !empty($center['name']) ? $center['name'] : 'Rashtrotthana Center' ) . '.',
-            );
-        }
-        return $activities;
-    }
-}
-
-/**
- * Helper: Retrieve center-specific upcoming events
- */
-if ( ! function_exists( 'rs_get_center_events' ) ) {
-    function rs_get_center_events( $center ) {
-        $events = array();
-        $cid = ! empty( $center['id'] ) ? $center['id'] : '';
-        $cname = ! empty( $center['name'] ) ? $center['name'] : 'Center';
-        $events_url = home_url( '/events/' );
-
-        // Event 1: Flagship Community Gathering
-        $events[] = array(
-            'title' => 'International Yoga Day Celebration 2026',
-            'desc'  => 'A grand community gathering celebrating the transformative power of Yoga. Join hundreds of practitioners at ' . $cname . ' for collective Surya Namaskara, guided pranayama, and sacred chanting.',
-            'link'  => $events_url . '#event-1',
-        );
-
-        // Event 2 & 3: Tailored to center zone & character
-        if ( in_array( $cid, array( 'whitefield', 'bellandur', 'indiranagar', 'koramangala', 'hsrlayout' ) ) ) {
-            $events[] = array(
-                'title' => 'Corporate Destress & Spinal Health Workshop',
-                'desc'  => 'An intensive practical masterclass designed for working professionals to release cervical fatigue, improve desk posture, and restore natural sleep rhythm.',
-                'link'  => $events_url . '#event-3',
-            );
-            $events[] = array(
-                'title' => 'Breathwork & Sound Resonance Masterclass',
-                'desc'  => 'Deep experiential session blending Nadi Shodhana, Brahmari resonance, and Omkar meditation to alleviate mental fatigue and balance cortisol levels.',
-                'link'  => $events_url . '#event-4',
-            );
-        } elseif ( in_array( $cid, array( 'basavanagudi', 'rajajinagar', 'padmanabhanagar', 'mahalakshmi' ) ) ) {
-            $events[] = array(
-                'title' => 'Summer Yoga & Samskara Camp for Children',
-                'desc'  => 'An enriching 10-day immersive camp for kids aged 7–14 featuring posture agility, Sanskrit shlokas, memory games, moral stories, and traditional Indian team sports.',
-                'link'  => $events_url . '#event-2',
-            );
-            $events[] = array(
-                'title' => 'Vedic Chanting & Cultural Yoga Darshana',
-                'desc'  => 'Explore traditional Patanjali Yoga Sutra recitations, classical breath control, and experiential sessions on yogic lifestyle at ' . $cname . '.',
-                'link'  => $events_url . '#event-4',
-            );
-        } elseif ( in_array( $cid, array( 'jayanagar', 'malleswaram', 'vijayanagar', 'banashankari', 'jpnagar' ) ) ) {
-            $events[] = array(
-                'title' => 'Yoga for Stress Alleviation & Metabolic Wellness',
-                'desc'  => 'Targeted psychosomatic wellness workshop designed to dissolve chronic tension, regulate hypertension and blood sugar, and enhance vital energy.',
-                'link'  => $events_url . '#event-3',
-            );
-            $events[] = array(
-                'title' => 'Meditation & Pranayama Intensive Masterclass',
-                'desc'  => 'Deep dive into traditional breath regulation, Antar Mouna meditation, and yogic relaxation led by senior Acharyas with over 20 years of practice.',
-                'link'  => $events_url . '#event-4',
-            );
-        } else {
-            $events[] = array(
-                'title' => 'Surya Namaskara & Breathwork Intensive',
-                'desc'  => 'An invigorating morning intensive exploring 108 Surya Namaskaras, ujjayi breathing, and rhythmic core stabilization with individualized guidance.',
-                'link'  => $events_url . '#event-3',
-            );
-            $events[] = array(
-                'title' => 'Holistic Health & Lifestyle Consultation Camp',
-                'desc'  => 'One-on-one postural evaluation, personalized therapeutic asana recommendations, and natural lifestyle counseling by qualified Yoga experts.',
-                'link'  => $events_url . '#event-4',
-            );
-        }
-
-        return $events;
-    }
-}
-
-/**
- * Helper: Filter and sanitize activity subcards to ensure only genuine activities are displayed
- * Eliminates timing strings (e.g., 5 to 6 pm), batch tiers (e.g., General, Senior, Beginner),
- * and booking/plan names.
- */
-if ( ! function_exists( 'rs_filter_center_activities' ) ) {
-    function rs_filter_center_activities( $activities, $center_name = '' ) {
-        if ( ! is_array( $activities ) ) return array();
-        
-        $clean = array();
-        $disallowed_exact = array(
-            'beginner', 'intermediate', 'senior', 'general', 'junior',
-            'toddlers', 'kids', 'adults', 'weekdays', 'weekend', 'regular batch',
-            'book store', 'hourly table booking', 'hourly table booking / playo app booking',
-            'pay / session (public swim hour)', 'swim membership (lap swim hour)',
-        );
-        
-        foreach ( $activities as $act ) {
-            if ( empty( $act['name'] ) ) continue;
-            $raw_name = trim( $act['name'] );
-            $lower = strtolower( $raw_name );
-            
-            // Check if exact match to disallowed tier words
-            if ( in_array( $lower, $disallowed_exact ) ) {
-                continue;
-            }
-            
-            // Filter if name starts with or is predominantly a time range (e.g. "5:00 PM to 6:00 PM", "5.30AM to 1.30PM")
-            if ( preg_match( '/^(\d{1,2}([:\.]\d{2})?\s*(am|pm)?\s*(to|-)\s*\d{1,2}([:\.]\d{2})?\s*(am|pm)?)/i', $raw_name ) ) {
-                continue;
-            }
-            // Filter standalone time slots like "4:30 , 5:30 , 6:30 PM", "10:30 AM to 11:30 AM"
-            if ( preg_match( '/^[\d\s:,\.ampAMP-]+$/', $raw_name ) ) {
-                continue;
-            }
-            // Filter session counts like "2 Days / Weekly (8 Session)", "3 Days / Weekly (12 Session)"
-            if ( preg_match( '/^\d+\s*days?\s*\/\s*weekly/i', $raw_name ) ) {
-                continue;
-            }
-            // Filter if contains only playo / table booking
-            if ( stripos( $lower, 'playo app' ) !== false || stripos( $lower, 'table booking' ) !== false ) {
-                continue;
-            }
-            // Filter coaching age labels like "Kids Coaching (6-15) yrs", "Coaching - Toddlers (<3.5 Yrs)"
-            if ( preg_match( '/^coaching\s*-\s*(toddlers|kids|adults)/i', $raw_name ) ) {
-                continue;
-            }
-            if ( preg_match( '/^(kids|adults)\s+coaching/i', $raw_name ) ) {
-                continue;
-            }
-            // Filter standalone "pay / session"
-            if ( stripos( $lower, 'pay / session' ) !== false ) {
-                continue;
-            }
-            
-            $clean[] = $act;
-        }
-        
-        return $clean;
-    }
-}
-
-// Enrich each center with operation hours, detailed activities, and events
-foreach ( $centers as &$c ) {
-    $c['operation_hours']  = rs_get_center_op_hours( $c );
-    $raw_acts = !empty($c['activity_details']) ? $c['activity_details'] : rs_get_center_detailed_activities( $c );
-    $c['activity_details'] = rs_filter_center_activities( $raw_acts, !empty($c['name']) ? $c['name'] : '' );
-    $c['events']           = rs_get_center_events( $c );
-}
-unset( $c );
+$centers = array(
+    array(
+        'id'        => 'jayanagar',
+        'name'      => 'Jayanagar Center',
+        'area'      => '4th Block, Jayanagar',
+        'zone'      => 'South Bengaluru',
+        'zone_slug' => 'south',
+        'lat'       => 12.9250,
+        'lng'       => 77.5938,
+        'phone'     => '080 2664 4444',
+        'hours'     => 'Morning: 5:30 AM – 10:30 AM | Evening: 4:30 PM – 8:30 PM',
+        'timing'    => 'both',
+        'timing_label' => 'Morning & Evening',
+        'programs'  => array('Yoga for Beginners', 'Yoga Therapy', 'Pranayama', 'Yoga for All'),
+        'activities'=> array('yoga', 'therapy', 'wellness'),
+        'address'   => 'No. 12, 4th Block, Jayanagar, Bengaluru – 560011',
+        'email'     => 'jayanagar@rashtrotthana.org',
+        'image'     => 'https://images.unsplash.com/photo-1600607687920-4e2a09cf159d?auto=format&fit=crop&w=800&q=80',
+        'features'  => array('Spacious Yoga Shala', 'Certified Instructors', 'Ayurveda & Therapy Desk'),
+    ),
+    array(
+        'id'        => 'basavanagudi',
+        'name'      => 'Basavanagudi Center',
+        'area'      => 'Bull Temple Road',
+        'zone'      => 'South Bengaluru',
+        'zone_slug' => 'south',
+        'lat'       => 12.9432,
+        'lng'       => 77.5681,
+        'phone'     => '080 2665 1234',
+        'hours'     => 'Morning: 5:30 AM – 10:00 AM | Evening: 5:00 PM – 8:30 PM',
+        'timing'    => 'both',
+        'timing_label' => 'Morning & Evening',
+        'programs'  => array('Yoga for All', 'Yoga Therapy', 'Children Programs', 'Pranayama'),
+        'activities'=> array('yoga', 'therapy', 'children', 'wellness'),
+        'address'   => 'No. 34, Bull Temple Road, Basavanagudi, Bengaluru – 560004',
+        'email'     => 'basavanagudi@rashtrotthana.org',
+        'image'     => 'https://images.unsplash.com/photo-1600566753086-00f18fb6b3ea?auto=format&fit=crop&w=800&q=80',
+        'features'  => array('Historic Cultural Hall', 'Prenatal & Therapy Care', 'Library & Reading Room'),
+    ),
+    array(
+        'id'        => 'malleswaram',
+        'name'      => 'Malleswaram Center',
+        'area'      => '18th Cross, Margosa Road',
+        'zone'      => 'Central Bengaluru',
+        'zone_slug' => 'central',
+        'lat'       => 13.0068,
+        'lng'       => 77.5713,
+        'phone'     => '080 2336 7890',
+        'hours'     => 'Morning: 5:30 AM – 11:00 AM | Evening: 4:30 PM – 8:30 PM',
+        'timing'    => 'both',
+        'timing_label' => 'Morning & Evening',
+        'programs'  => array('Yoga for All', 'Pranayama & Meditation', 'Vedic Arts', 'Therapeutic Yoga'),
+        'activities'=> array('yoga', 'therapy', 'culture', 'wellness'),
+        'address'   => 'Rashtrotthana Complex, 18th Cross, Margosa Road, Malleswaram, Bengaluru – 560003',
+        'email'     => 'malleswaram@rashtrotthana.org',
+        'image'     => 'https://images.unsplash.com/photo-1487958449943-2429e8be8625?auto=format&fit=crop&w=800&q=80',
+        'features'  => array('Multi-Storey Complex', 'Full Yoga Studio', 'Cultural Academy'),
+    ),
+    array(
+        'id'        => 'yelahanka',
+        'name'      => 'Yelahanka Center',
+        'area'      => 'Yelahanka New Town',
+        'zone'      => 'North Bengaluru',
+        'zone_slug' => 'north',
+        'lat'       => 13.0990,
+        'lng'       => 77.5963,
+        'phone'     => '080 2954 5678',
+        'hours'     => 'Morning: 5:30 AM – 10:00 AM | Evening: 5:00 PM – 8:30 PM',
+        'timing'    => 'both',
+        'timing_label' => 'Morning & Evening',
+        'programs'  => array('Yoga for Beginners', 'Fitness Yoga', 'Therapy', 'Meditation'),
+        'activities'=> array('yoga', 'fitness', 'therapy', 'wellness'),
+        'address'   => 'New Town Main Road, Yelahanka, Bengaluru – 560064',
+        'email'     => 'yelahanka@rashtrotthana.org',
+        'image'     => 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=800&q=80',
+        'features'  => array('Modern Open Space', 'Yoga Equipment Available', 'Dedicated Parking'),
+    ),
+    array(
+        'id'        => 'indiranagar',
+        'name'      => 'Indiranagar Center',
+        'area'      => '100 Feet Road, Indiranagar',
+        'zone'      => 'East Bengaluru',
+        'zone_slug' => 'east',
+        'lat'       => 12.9784,
+        'lng'       => 77.6408,
+        'phone'     => '080 2521 3344',
+        'hours'     => 'Morning: 6:00 AM – 10:30 AM | Evening: 4:30 PM – 8:30 PM',
+        'timing'    => 'both',
+        'timing_label' => 'Morning & Evening',
+        'programs'  => array('Vinyasa Yoga', 'Therapeutic Yoga', 'Mindfulness & Meditation', 'Corporate Yoga'),
+        'activities'=> array('yoga', 'wellness', 'fitness'),
+        'address'   => '100 Feet Road, HAL 2nd Stage, Indiranagar, Bengaluru – 560038',
+        'email'     => 'indiranagar@rashtrotthana.org',
+        'image'     => 'https://images.unsplash.com/photo-1545205597-3d9d02c29597?auto=format&fit=crop&w=800&q=80',
+        'features'  => array('Premium Studio Flooring', 'Airy Natural Light', 'Individual Consultation'),
+    ),
+    array(
+        'id'        => 'koramangala',
+        'name'      => 'Koramangala Center',
+        'area'      => '5th Block, Koramangala',
+        'zone'      => 'South Bengaluru',
+        'zone_slug' => 'south',
+        'lat'       => 12.9352,
+        'lng'       => 77.6245,
+        'phone'     => '080 2553 7890',
+        'hours'     => 'Morning: 5:45 AM – 10:00 AM | Evening: 5:00 PM – 9:00 PM',
+        'timing'    => 'both',
+        'timing_label' => 'Morning & Evening',
+        'programs'  => array('Power Yoga', 'Yoga for Beginners', 'Stress Management', 'Youth Batches'),
+        'activities'=> array('yoga', 'fitness', 'wellness'),
+        'address'   => '80 Feet Road, 5th Block, Koramangala, Bengaluru – 560095',
+        'email'     => 'koramangala@rashtrotthana.org',
+        'image'     => 'https://images.unsplash.com/photo-1506126613408-eca07ce68773?auto=format&fit=crop&w=800&q=80',
+        'features'  => array('Central Location', 'Special Youth Programs', 'Weekend Intensive Workshops'),
+    ),
+    array(
+        'id'        => 'banashankari',
+        'name'      => 'Banashankari Center',
+        'area'      => '2nd Stage, BSK',
+        'zone'      => 'South Bengaluru',
+        'zone_slug' => 'south',
+        'lat'       => 12.9255,
+        'lng'       => 77.5670,
+        'phone'     => '080 2671 2233',
+        'hours'     => 'Morning: 5:30 AM – 10:00 AM | Evening: 4:30 PM – 8:30 PM',
+        'timing'    => 'both',
+        'timing_label' => 'Morning & Evening',
+        'programs'  => array('Yoga for All', 'Senior Citizen Yoga', 'Pranayama', 'Yoga Therapy'),
+        'activities'=> array('yoga', 'therapy', 'wellness'),
+        'address'   => '100 Feet Ring Road, 2nd Stage, Banashankari, Bengaluru – 560070',
+        'email'     => 'banashankari@rashtrotthana.org',
+        'image'     => 'https://images.unsplash.com/photo-1518611012118-696072aa579a?auto=format&fit=crop&w=800&q=80',
+        'features'  => array('Senior Citizen Friendly', 'Gentle Therapy Focus', 'Spiritual Study Circle'),
+    ),
+    array(
+        'id'        => 'rajajinagar',
+        'name'      => 'Rajajinagar Center',
+        'area'      => '1st Block, Rajajinagar',
+        'zone'      => 'West Bengaluru',
+        'zone_slug' => 'west',
+        'lat'       => 12.9982,
+        'lng'       => 77.5530,
+        'phone'     => '080 2312 4567',
+        'hours'     => 'Morning: 5:30 AM – 10:30 AM | Evening: 5:00 PM – 8:30 PM',
+        'timing'    => 'both',
+        'timing_label' => 'Morning & Evening',
+        'programs'  => array('Hatha Yoga', 'Kids Yoga & Sanskrit', 'Women Health Batches', 'Therapy'),
+        'activities'=> array('yoga', 'children', 'therapy', 'culture'),
+        'address'   => 'Dr. Rajkumar Road, 1st Block, Rajajinagar, Bengaluru – 560010',
+        'email'     => 'rajajinagar@rashtrotthana.org',
+        'image'     => 'https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?auto=format&fit=crop&w=800&q=80',
+        'features'  => array('Traditional Gurukula Spirit', 'Holistic Women Wellness', 'Weekend Seminars'),
+    ),
+    array(
+        'id'        => 'hsrlayout',
+        'name'      => 'HSR Layout Center',
+        'area'      => 'Sector 2, HSR Layout',
+        'zone'      => 'South Bengaluru',
+        'zone_slug' => 'south',
+        'lat'       => 12.9116,
+        'lng'       => 77.6389,
+        'phone'     => '080 2572 8899',
+        'hours'     => 'Morning: 6:00 AM – 10:00 AM | Evening: 5:00 PM – 8:30 PM',
+        'timing'    => 'both',
+        'timing_label' => 'Morning & Evening',
+        'programs'  => array('Ashtanga Vinyasa', 'Weight Management', 'Pranayama', 'Kids Fitness'),
+        'activities'=> array('yoga', 'fitness', 'children', 'wellness'),
+        'address'   => '27th Main Road, Sector 2, HSR Layout, Bengaluru – 560102',
+        'email'     => 'hsr@rashtrotthana.org',
+        'image'     => 'https://images.unsplash.com/photo-1575052814086-f385e2e2ad1b?auto=format&fit=crop&w=800&q=80',
+        'features'  => array('Tech-Professional Batches', 'Postural Correction Clinics', 'Shower Facilities'),
+    ),
+    array(
+        'id'        => 'whitefield',
+        'name'      => 'Whitefield Center',
+        'area'      => 'ITPL Main Road',
+        'zone'      => 'East Bengaluru',
+        'zone_slug' => 'east',
+        'lat'       => 12.9698,
+        'lng'       => 77.7499,
+        'phone'     => '080 2845 6789',
+        'hours'     => 'Morning: 6:00 AM – 9:30 AM | Evening: 5:30 PM – 8:30 PM',
+        'timing'    => 'both',
+        'timing_label' => 'Morning & Evening',
+        'programs'  => array('Corporate Destress Yoga', 'Yoga Therapy', 'Meditation', 'Beginners Core'),
+        'activities'=> array('yoga', 'wellness', 'therapy'),
+        'address'   => 'Near Hope Farm Junction, ITPL Main Road, Whitefield, Bengaluru – 560066',
+        'email'     => 'whitefield@rashtrotthana.org',
+        'image'     => 'https://images.unsplash.com/photo-1599447421416-3414500d18a5?auto=format&fit=crop&w=800&q=80',
+        'features'  => array('Ergonomic Posture Focus', 'Stress Relief Audio Lab', 'Evening Stretch Batches'),
+    ),
+    array(
+        'id'        => 'marathahalli',
+        'name'      => 'Marathahalli Center',
+        'area'      => 'Outer Ring Road',
+        'zone'      => 'East Bengaluru',
+        'zone_slug' => 'east',
+        'lat'       => 12.9591,
+        'lng'       => 77.6974,
+        'phone'     => '080 2854 1122',
+        'hours'     => 'Morning: 5:30 AM – 9:30 AM | Evening: 5:00 PM – 8:30 PM',
+        'timing'    => 'both',
+        'timing_label' => 'Morning & Evening',
+        'programs'  => array('Yoga for All', 'Gymnastics & Yoga', 'Karate & Taekwondo', 'Therapy'),
+        'activities'=> array('yoga', 'martial-arts', 'fitness', 'therapy'),
+        'address'   => 'Varthur Main Road, Near Bridge, Marathahalli, Bengaluru – 560037',
+        'email'     => 'marathahalli@rashtrotthana.org',
+        'image'     => 'https://images.unsplash.com/photo-1518611012118-696072aa579a?auto=format&fit=crop&w=800&q=80',
+        'features'  => array('Integrated Sports Wing', 'Kids Martial Arts Arena', 'Physical Fitness Labs'),
+    ),
+    array(
+        'id'        => 'vijayanagar',
+        'name'      => 'Vijayanagar Center',
+        'area'      => 'MC Layout, Vijayanagar',
+        'zone'      => 'West Bengaluru',
+        'zone_slug' => 'west',
+        'lat'       => 12.9698,
+        'lng'       => 77.5358,
+        'phone'     => '080 2338 9911',
+        'hours'     => 'Morning: 5:30 AM – 10:30 AM | Evening: 4:30 PM – 8:30 PM',
+        'timing'    => 'both',
+        'timing_label' => 'Morning & Evening',
+        'programs'  => array('Yoga for Beginners', 'Therapy Clinics', 'Samskrita Bharati Classes', 'Wellness'),
+        'activities'=> array('yoga', 'therapy', 'children', 'wellness'),
+        'address'   => '17th Cross, MC Layout, Vijayanagar, Bengaluru – 560040',
+        'email'     => 'vijayanagar@rashtrotthana.org',
+        'image'     => 'https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?auto=format&fit=crop&w=800&q=80',
+        'features'  => array('Close to Metro Station', 'Experienced Senior Gurus', 'Ayur-Diet Consultation'),
+    ),
+    array(
+        'id'        => 'hebbal',
+        'name'      => 'Hebbal Center',
+        'area'      => 'Bellary Road, Near Flyover',
+        'zone'      => 'North Bengaluru',
+        'zone_slug' => 'north',
+        'lat'       => 13.0358,
+        'lng'       => 77.5970,
+        'phone'     => '080 2341 5500',
+        'hours'     => 'Morning: 5:30 AM – 9:30 AM | Evening: 5:00 PM – 8:00 PM',
+        'timing'    => 'both',
+        'timing_label' => 'Morning & Evening',
+        'programs'  => array('Yoga for Beginners', 'Therapy Sessions', 'Pranayama', 'Meditation'),
+        'activities'=> array('yoga', 'therapy', 'wellness'),
+        'address'   => 'Bellary Road, Near Hebbal Flyover, Bengaluru – 560024',
+        'email'     => 'hebbal@rashtrotthana.org',
+        'image'     => 'https://images.unsplash.com/photo-1506126613408-eca07ce68773?auto=format&fit=crop&w=800&q=80',
+        'features'  => array('Serene Green Ambience', 'Spine & Backache Clinics', 'Yoga Mats Provided'),
+    ),
+    array(
+        'id'        => 'sahakarnagar',
+        'name'      => 'Sahakarnagar Center',
+        'area'      => 'F Block, Sahakarnagar',
+        'zone'      => 'North Bengaluru',
+        'zone_slug' => 'north',
+        'lat'       => 13.0623,
+        'lng'       => 77.5925,
+        'phone'     => '080 2362 7788',
+        'hours'     => 'Morning: 5:30 AM – 10:00 AM | Evening: 4:30 PM – 8:30 PM',
+        'timing'    => 'both',
+        'timing_label' => 'Morning & Evening',
+        'programs'  => array('Yoga for All', 'Taekwondo & Karate', 'Women Wellness', 'Pranayama'),
+        'activities'=> array('yoga', 'martial-arts', 'wellness'),
+        'address'   => 'F Block, Sahakarnagar Main Road, Bengaluru – 560092',
+        'email'     => 'sahakarnagar@rashtrotthana.org',
+        'image'     => 'https://images.unsplash.com/photo-1518611012118-696072aa579a?auto=format&fit=crop&w=800&q=80',
+        'features'  => array('Spacious Training Grounds', 'Self-Defence Academy', 'Community Health Camps'),
+    ),
+    array(
+        'id'        => 'rtnagar',
+        'name'      => 'RT Nagar Center',
+        'area'      => 'Dinnur Main Road',
+        'zone'      => 'North Bengaluru',
+        'zone_slug' => 'north',
+        'lat'       => 13.0184,
+        'lng'       => 77.5924,
+        'phone'     => '080 2333 4455',
+        'hours'     => 'Morning: 5:30 AM – 9:30 AM | Evening: 5:00 PM – 8:30 PM',
+        'timing'    => 'both',
+        'timing_label' => 'Morning & Evening',
+        'programs'  => array('Yoga for Beginners', 'Therapy for Diabetes & BP', 'Meditation', 'Pranayama'),
+        'activities'=> array('yoga', 'therapy', 'wellness'),
+        'address'   => 'Dinnur Main Road, RT Nagar, Bengaluru – 560032',
+        'email'     => 'rtnagar@rashtrotthana.org',
+        'image'     => 'https://images.unsplash.com/photo-1545205597-3d9d02c29597?auto=format&fit=crop&w=800&q=80',
+        'features'  => array('Metabolic Health Specialists', 'Individual Progress Tracking', 'Quiet Study Ambience'),
+    ),
+    array(
+        'id'        => 'padmanabhanagar',
+        'name'      => 'Padmanabhanagar Center',
+        'area'      => 'Near Devegowda Petrol Bunk',
+        'zone'      => 'South Bengaluru',
+        'zone_slug' => 'south',
+        'lat'       => 12.9182,
+        'lng'       => 77.5576,
+        'phone'     => '080 2669 3322',
+        'hours'     => 'Morning: 5:30 AM – 10:00 AM | Evening: 4:30 PM – 8:30 PM',
+        'timing'    => 'both',
+        'timing_label' => 'Morning & Evening',
+        'programs'  => array('Yoga for All', 'Yoga Therapy', 'Vedic Chanting', 'Children Shloka Batches'),
+        'activities'=> array('yoga', 'therapy', 'children', 'culture'),
+        'address'   => '15th Main, Padmanabhanagar, Bengaluru – 560070',
+        'email'     => 'padmanabhanagar@rashtrotthana.org',
+        'image'     => 'https://images.unsplash.com/photo-1600607687920-4e2a09cf159d?auto=format&fit=crop&w=800&q=80',
+        'features'  => array('Sanskrit & Culture Wing', 'Senior Citizen Care', 'Herbal Garden Campus'),
+    ),
+    array(
+        'id'        => 'kengeri',
+        'name'      => 'Kengeri Satellite Town',
+        'area'      => 'Near Metro Station, Kengeri',
+        'zone'      => 'West Bengaluru',
+        'zone_slug' => 'west',
+        'lat'       => 12.9081,
+        'lng'       => 77.4854,
+        'phone'     => '080 2848 9900',
+        'hours'     => 'Morning: 5:30 AM – 9:30 AM | Evening: 5:00 PM – 8:30 PM',
+        'timing'    => 'both',
+        'timing_label' => 'Morning & Evening',
+        'programs'  => array('Yoga for Beginners', 'Sports Fitness', 'Therapy', 'Meditation'),
+        'activities'=> array('yoga', 'fitness', 'therapy', 'wellness'),
+        'address'   => 'Satellite Town Main Road, Kengeri, Bengaluru – 560060',
+        'email'     => 'kengeri@rashtrotthana.org',
+        'image'     => 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=800&q=80',
+        'features'  => array('Expansive Green Campus', 'Residential Yoga Retreats', 'Direct Metro Connectivity'),
+    ),
+    array(
+        'id'        => 'nagarbhavi',
+        'name'      => 'Nagarbhavi Center',
+        'area'      => '2nd Stage, Nagarbhavi',
+        'zone'      => 'West Bengaluru',
+        'zone_slug' => 'west',
+        'lat'       => 12.9602,
+        'lng'       => 77.5103,
+        'phone'     => '080 2321 6677',
+        'hours'     => 'Morning: 5:30 AM – 10:00 AM | Evening: 5:00 PM – 8:30 PM',
+        'timing'    => 'both',
+        'timing_label' => 'Morning & Evening',
+        'programs'  => array('Yoga for All', 'Therapeutic Asanas', 'Pranayama & Kriya', 'Youth Fitness'),
+        'activities'=> array('yoga', 'therapy', 'wellness', 'fitness'),
+        'address'   => 'Near BDA Complex, 2nd Stage, Nagarbhavi, Bengaluru – 560072',
+        'email'     => 'nagarbhavi@rashtrotthana.org',
+        'image'     => 'https://images.unsplash.com/photo-1506126613408-eca07ce68773?auto=format&fit=crop&w=800&q=80',
+        'features'  => array('Natural Ventilation Halls', 'Kriya Cleansing Workshops', 'Youth Sports Clubs'),
+    ),
+    array(
+        'id'        => 'mahalakshmi',
+        'name'      => 'Mahalakshmi Layout',
+        'area'      => '12th Main, Mahalakshmi Layout',
+        'zone'      => 'West Bengaluru',
+        'zone_slug' => 'west',
+        'lat'       => 13.0125,
+        'lng'       => 77.5458,
+        'phone'     => '080 2349 8811',
+        'hours'     => 'Morning: 5:30 AM – 10:00 AM | Evening: 4:30 PM – 8:30 PM',
+        'timing'    => 'both',
+        'timing_label' => 'Morning & Evening',
+        'programs'  => array('Yoga for All', 'Pranayama & Chanting', 'Bharatanatyam', 'Therapy'),
+        'activities'=> array('yoga', 'culture', 'therapy', 'wellness'),
+        'address'   => '12th Main Road, Mahalakshmi Layout, Bengaluru – 560086',
+        'email'     => 'mahalakshmi@rashtrotthana.org',
+        'image'     => 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=800&q=80',
+        'features'  => array('Elevated Panoramic Shala', 'Classical Dance Wing', 'Spiritual Discourse Hall'),
+    ),
+    array(
+        'id'        => 'peenya',
+        'name'      => 'Peenya Center',
+        'area'      => 'Industrial Area, 2nd Stage',
+        'zone'      => 'West Bengaluru',
+        'zone_slug' => 'west',
+        'lat'       => 13.0285,
+        'lng'       => 77.5255,
+        'phone'     => '080 2839 4400',
+        'hours'     => 'Morning: 6:00 AM – 9:00 AM | Evening: 5:30 PM – 8:30 PM',
+        'timing'    => 'both',
+        'timing_label' => 'Morning & Evening',
+        'programs'  => array('Workplace Wellness', 'Yoga for Beginners', 'Therapy', 'Stress Relief'),
+        'activities'=> array('yoga', 'wellness', 'therapy'),
+        'address'   => 'Peenya Industrial Area, 2nd Stage, Bengaluru – 560058',
+        'email'     => 'peenya@rashtrotthana.org',
+        'image'     => 'https://images.unsplash.com/photo-1545205597-3d9d02c29597?auto=format&fit=crop&w=800&q=80',
+        'features'  => array('Industrial Shift Batches', 'Occupational Health Clinics', 'Soundproof Yoga Hall'),
+    ),
+    array(
+        'id'        => 'chandralayout',
+        'name'      => 'Chandra Layout Center',
+        'area'      => '1st Main Road, Chandra Layout',
+        'zone'      => 'West Bengaluru',
+        'zone_slug' => 'west',
+        'lat'       => 12.9568,
+        'lng'       => 77.5273,
+        'phone'     => '080 2328 1199',
+        'hours'     => 'Morning: 5:30 AM – 10:00 AM | Evening: 5:00 PM – 8:30 PM',
+        'timing'    => 'both',
+        'timing_label' => 'Morning & Evening',
+        'programs'  => array('Yoga for Beginners', 'Prenatal Yoga', 'Children Programs', 'Meditation'),
+        'activities'=> array('yoga', 'wellness', 'children'),
+        'address'   => '1st Main Road, Chandra Layout, Vijayanagar, Bengaluru – 560040',
+        'email'     => 'chandralayout@rashtrotthana.org',
+        'image'     => 'https://images.unsplash.com/photo-1518611012118-696072aa579a?auto=format&fit=crop&w=800&q=80',
+        'features'  => array('Neighbourhood Yoga Sanctuary', 'Maternal Yoga Batches', 'Boutique Studio'),
+    ),
+    array(
+        'id'        => 'bellandur',
+        'name'      => 'Bellandur Center',
+        'area'      => 'Green Glen Layout',
+        'zone'      => 'East Bengaluru',
+        'zone_slug' => 'east',
+        'lat'       => 12.9260,
+        'lng'       => 77.6762,
+        'phone'     => '080 2574 3300',
+        'hours'     => 'Morning: 6:00 AM – 10:00 AM | Evening: 5:30 PM – 8:30 PM',
+        'timing'    => 'both',
+        'timing_label' => 'Morning & Evening',
+        'programs'  => array('Corporate Fitness', 'Vinyasa Flow', 'Pranayama', 'Yoga Therapy'),
+        'activities'=> array('yoga', 'fitness', 'wellness', 'therapy'),
+        'address'   => 'Green Glen Layout, Bellandur, Bengaluru – 560103',
+        'email'     => 'bellandur@rashtrotthana.org',
+        'image'     => 'https://images.unsplash.com/photo-1506126613408-eca07ce68773?auto=format&fit=crop&w=800&q=80',
+        'features'  => array('Tech Corridor Location', 'Ergonomic Desk Relief', 'Mindfulness Sessions'),
+    ),
+    array(
+        'id'        => 'jpnagar',
+        'name'      => 'JP Nagar Center',
+        'area'      => '6th Phase, JP Nagar',
+        'zone'      => 'South Bengaluru',
+        'zone_slug' => 'south',
+        'lat'       => 12.9063,
+        'lng'       => 77.5855,
+        'phone'     => '080 2658 9090',
+        'hours'     => 'Morning: 5:30 AM – 10:00 AM | Evening: 4:30 PM – 8:30 PM',
+        'timing'    => 'both',
+        'timing_label' => 'Morning & Evening',
+        'programs'  => array('Yoga for All', 'Therapeutic Yoga', 'Meditation & Chanting', 'Kids Batches'),
+        'activities'=> array('yoga', 'therapy', 'children', 'wellness'),
+        'address'   => '24th Main Road, 6th Phase, JP Nagar, Bengaluru – 560078',
+        'email'     => 'jpnagar@rashtrotthana.org',
+        'image'     => 'https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?auto=format&fit=crop&w=800&q=80',
+        'features'  => array('Spacious Wooden Floor Shala', 'Therapy Consultations', 'Cultural Hall'),
+    ),
+);
 ?>
 
 <main class="rs-centers-page">
@@ -269,7 +513,7 @@ unset( $c );
                 </div>
                 <h1 class="rs-centers-main-title">Explore Our Centers</h1>
                 <p class="rs-centers-main-subtitle">
-                    Discover 25+ vibrant centers across Bengaluru offering certified yoga, holistic therapy, and cultural programs. Find your nearest location, check batch timings, and join our community.
+                    Discover 23+ vibrant centers across Bengaluru offering certified yoga, holistic therapy, and cultural programs. Find your nearest location, check batch timings, and join our community.
                 </p>
             </div>
 
@@ -404,15 +648,11 @@ unset( $c );
                                     </div>
 
                                     <div class="rs-directory-programs-tags">
-                                        <?php if ( ! empty($center['programs']) ) : ?>
-                                            <?php foreach ( array_slice($center['programs'], 0, 3) as $program ) : ?>
-                                                <span class="rs-directory-tag"><?php echo esc_html( $program ); ?></span>
-                                            <?php endforeach; ?>
-                                            <?php if ( count($center['programs']) > 3 ) : ?>
-                                                <span class="rs-directory-tag-more">+<?php echo count($center['programs']) - 3; ?> more</span>
-                                            <?php endif; ?>
-                                        <?php else : ?>
-                                            <span class="rs-directory-tag rs-directory-tag-empty" style="color: #94a3b8; font-style: italic;">No activities listed</span>
+                                        <?php foreach ( array_slice($center['programs'], 0, 3) as $program ) : ?>
+                                            <span class="rs-directory-tag"><?php echo esc_html( $program ); ?></span>
+                                        <?php endforeach; ?>
+                                        <?php if ( count($center['programs']) > 3 ) : ?>
+                                            <span class="rs-directory-tag-more">+<?php echo count($center['programs']) - 3; ?> more</span>
                                         <?php endif; ?>
                                     </div>
 
@@ -441,7 +681,7 @@ unset( $c );
                         <div class="rs-map-header-bar">
                             <div class="rs-map-header-title">
                                 <span class="rs-map-pulse-indicator"></span>
-                                <span id="rs-map-title-text">All <?php echo count($centers); ?> Centers on Map</span>
+                                <span id="rs-map-title-text">All 23 Centers on Map</span>
                             </div>
                             <button type="button" id="rs-map-reset-view" class="rs-map-reset-view-btn" title="Show All Centers">
                                 <span>⟲ All Centers</span>
@@ -515,15 +755,11 @@ unset( $c );
                                 </div>
 
                                 <div class="rs-directory-programs-tags">
-                                    <?php if ( ! empty($center['programs']) ) : ?>
-                                        <?php foreach ( array_slice($center['programs'], 0, 3) as $program ) : ?>
-                                            <span class="rs-directory-tag"><?php echo esc_html( $program ); ?></span>
-                                        <?php endforeach; ?>
-                                        <?php if ( count($center['programs']) > 3 ) : ?>
-                                            <span class="rs-directory-tag-more">+<?php echo count($center['programs']) - 3; ?> more</span>
-                                        <?php endif; ?>
-                                    <?php else : ?>
-                                        <span class="rs-directory-tag rs-directory-tag-empty" style="color: #94a3b8; font-style: italic;">No activities listed</span>
+                                    <?php foreach ( array_slice($center['programs'], 0, 3) as $program ) : ?>
+                                        <span class="rs-directory-tag"><?php echo esc_html( $program ); ?></span>
+                                    <?php endforeach; ?>
+                                    <?php if ( count($center['programs']) > 3 ) : ?>
+                                        <span class="rs-directory-tag-more">+<?php echo count($center['programs']) - 3; ?> more</span>
                                     <?php endif; ?>
                                 </div>
 
@@ -560,21 +796,49 @@ unset( $c );
             <div id="rs-centers-no-results" class="rs-centers-no-results" style="display: none;">
                 <div class="rs-no-results-icon">⌕</div>
                 <h3>No centers match your filters</h3>
-                <p>Try searching for a different area or clear your filter criteria to see all 25+ locations across Bengaluru.</p>
+                <p>Try searching for a different area or clear your filter criteria to see all 23+ locations across Bengaluru.</p>
                 <button type="button" id="rs-reset-filters-btn" class="rs-reset-filters-btn">Reset All Filters</button>
             </div>
 
         </div>
     </section>
 
+    <!-- Redesigned Assistance / Help Banner -->
+    <section class="rs-center-help-section">
+        <div class="rs-container">
+            <div class="rs-center-help-card">
+                <div class="rs-help-card-glow" aria-hidden="true"></div>
+                <div class="rs-help-card-left">
+                    <div class="rs-help-icon-badge" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+                        </svg>
+                    </div>
+                    <div class="rs-help-text">
+                        <span class="rs-help-eyebrow">NEED PERSONAL GUIDANCE?</span>
+                        <h3>Can't find the right center or schedule?</h3>
+                        <p>Our wellness team will connect you with the ideal batch, certified instructor, or therapy consultation nearest to your home or office.</p>
+                    </div>
+                </div>
+                <div class="rs-help-card-actions">
+                    <a href="tel:+918026644444" class="rs-help-btn-primary">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+                        </svg>
+                        <span>Call 080 2664 4444</span>
+                    </a>
+                    <a href="<?php echo esc_url( home_url('/contact-us/') ); ?>" class="rs-help-btn-secondary">
+                        <span>Send an Enquiry →</span>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </section>
+
 </main>
 
-<!-- Redesigned Pop-up Modals for Each Center -->
-<?php foreach ( $centers as $index => $center ) : 
-    $raw_acts = ! empty( $center['activity_details'] ) ? $center['activity_details'] : rs_get_center_detailed_activities( $center );
-    $center_activities = rs_filter_center_activities( $raw_acts, !empty($center['name']) ? $center['name'] : '' );
-    $center_op_hours   = ! empty( $center['operation_hours'] ) ? $center['operation_hours'] : rs_get_center_op_hours( $center );
-?>
+<!-- Redesigned Pop-up Modals for Each Center (matching the Activities Page Design) -->
+<?php foreach ( $centers as $index => $center ) : ?>
     <div class="rs-center-modal" id="center-modal-<?php echo esc_attr( $center['id'] ); ?>" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="center-modal-title-<?php echo esc_attr( $center['id'] ); ?>">
         <div class="rs-center-modal-backdrop" data-close-modal="true"></div>
         <div class="rs-center-modal-container">
@@ -601,22 +865,18 @@ unset( $c );
 
                 <div class="rs-center-modal-divider" aria-hidden="true"></div>
 
-                <!-- Quick Specs Grid: Operation Hours, Direct Phone & Email Address (Location Zone removed) -->
+                <!-- Quick Specs Grid -->
                 <div class="rs-center-specs-grid">
-                    <div class="rs-spec-item rs-spec-op-hours">
-                        <span class="rs-spec-icon" aria-hidden="true">
-                            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                        </span>
+                    <div class="rs-spec-item">
+                        <span class="rs-spec-icon" aria-hidden="true">☀</span>
                         <div class="rs-spec-content">
-                            <strong>Operation Hours</strong>
-                            <p><?php echo esc_html( $center_op_hours ); ?></p>
+                            <strong>Batch Hours</strong>
+                            <p><?php echo esc_html( $center['hours'] ); ?></p>
                         </div>
                     </div>
 
                     <div class="rs-spec-item">
-                        <span class="rs-spec-icon" aria-hidden="true">
-                            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-                        </span>
+                        <span class="rs-spec-icon" aria-hidden="true">☎</span>
                         <div class="rs-spec-content">
                             <strong>Direct Phone</strong>
                             <p><a href="tel:<?php echo esc_attr( preg_replace('/[^0-9+]/', '', $center['phone']) ); ?>"><?php echo esc_html( $center['phone'] ); ?></a></p>
@@ -624,118 +884,33 @@ unset( $c );
                     </div>
 
                     <div class="rs-spec-item">
-                        <span class="rs-spec-icon" aria-hidden="true">
-                            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
-                        </span>
+                        <span class="rs-spec-icon" aria-hidden="true">✉</span>
                         <div class="rs-spec-content">
                             <strong>Email Address</strong>
                             <p><a href="mailto:<?php echo esc_attr( $center['email'] ); ?>"><?php echo esc_html( $center['email'] ); ?></a></p>
                         </div>
                     </div>
-                </div>
 
-                <!-- Branch Social Links (Instagram, Facebook, Linktree) -->
-                <?php if ( ! empty( $center['instagram_url'] ) || ! empty( $center['facebook_url'] ) || ! empty( $center['linktree_url'] ) ) : ?>
-                    <div class="rs-center-modal-socials">
-                        <span class="rs-center-socials-label">Connect with this branch:</span>
-                        <div class="rs-center-socials-links">
-                            <?php if ( ! empty( $center['instagram_url'] ) ) : ?>
-                                <a href="<?php echo esc_url( $center['instagram_url'] ); ?>" target="_blank" rel="noopener noreferrer" class="rs-center-social-btn rs-social-ig" title="Follow <?php echo esc_attr( $center['name'] ); ?> on Instagram" aria-label="Instagram">
-                                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect>
-                                        <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path>
-                                        <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line>
-                                    </svg>
-                                    <span>Instagram</span>
-                                </a>
-                            <?php endif; ?>
-                            <?php if ( ! empty( $center['facebook_url'] ) ) : ?>
-                                <a href="<?php echo esc_url( $center['facebook_url'] ); ?>" target="_blank" rel="noopener noreferrer" class="rs-center-social-btn rs-social-fb" title="Visit <?php echo esc_attr( $center['name'] ); ?> on Facebook" aria-label="Facebook">
-                                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"></path>
-                                    </svg>
-                                    <span>Facebook</span>
-                                </a>
-                            <?php endif; ?>
-                            <?php if ( ! empty( $center['linktree_url'] ) ) : ?>
-                                <a href="<?php echo esc_url( $center['linktree_url'] ); ?>" target="_blank" rel="noopener noreferrer" class="rs-center-social-btn rs-social-lt" title="Branch Links on Linktree" aria-label="Linktree">
-                                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
-                                        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
-                                    </svg>
-                                    <span>Linktree</span>
-                                </a>
-                            <?php endif; ?>
+                    <div class="rs-spec-item">
+                        <span class="rs-spec-icon" aria-hidden="true">⌖</span>
+                        <div class="rs-spec-content">
+                            <strong>Location Zone</strong>
+                            <p><?php echo esc_html( $center['zone'] ); ?></p>
                         </div>
                     </div>
-                <?php endif; ?>
+                </div>
 
-                <!-- Detailed Activities Section with Batch Details Nested Inside Each Card -->
+                <!-- Programs Offered -->
                 <div class="rs-center-modal-section">
-                    <div class="rs-center-modal-section-header">
-                        <div>
-                            <h3 class="rs-center-modal-section-title">Activities</h3>
-                            <p class="rs-center-modal-section-subtitle">Certified yoga programs and classes conducted at this center along with complete batch details.</p>
-                        </div>
-                    </div>
-                    <div class="rs-center-activities-grid">
-                        <?php if ( ! empty( $center_activities ) ) : ?>
-                            <?php foreach ( $center_activities as $act ) : ?>
-                                <div class="rs-center-activity-card">
-                                    <div class="rs-center-act-top">
-                                        <h4 class="rs-center-act-title"><?php echo esc_html( $act['name'] ); ?></h4>
-                                        <?php if ( ! empty( $act['badge'] ) ) : ?>
-                                            <span class="rs-center-act-badge"><?php echo esc_html( $act['badge'] ); ?></span>
-                                        <?php endif; ?>
-                                    </div>
-                                    <?php if ( ! empty( $act['desc'] ) ) : ?>
-                                        <p class="rs-center-act-desc"><?php echo esc_html( $act['desc'] ); ?></p>
-                                    <?php endif; ?>
-
-                                    <!-- Batch Details inside the Activity Card -->
-                                    <div class="rs-center-act-batch-details">
-                                        <div class="rs-center-act-batch-header">
-                                            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                                            <span class="rs-center-act-batch-title">Batch Details</span>
-                                        </div>
-                                        <div class="rs-center-act-details">
-                                            <?php if ( ! empty( $act['timings'] ) ) : ?>
-                                                <div class="rs-center-act-detail-row">
-                                                    <span class="rs-act-detail-icon" aria-hidden="true">
-                                                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                                                    </span>
-                                                    <span class="rs-act-detail-text"><strong>Timings:</strong> <?php echo esc_html( $act['timings'] ); ?></span>
-                                                </div>
-                                            <?php endif; ?>
-                                            <?php if ( ! empty( $act['days'] ) ) : ?>
-                                                <div class="rs-center-act-detail-row">
-                                                    <span class="rs-act-detail-icon" aria-hidden="true">
-                                                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>
-                                                    </span>
-                                                    <span class="rs-act-detail-text"><strong>Batches &amp; Days:</strong> <?php echo esc_html( $act['days'] ); ?></span>
-                                                </div>
-                                            <?php endif; ?>
-                                            <?php if ( ! empty( $act['dates'] ) ) : ?>
-                                                <div class="rs-center-act-detail-row">
-                                                    <span class="rs-act-detail-icon" aria-hidden="true">
-                                                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>
-                                                    </span>
-                                                    <span class="rs-act-detail-text"><strong>Admissions:</strong> <?php echo esc_html( $act['dates'] ); ?></span>
-                                                </div>
-                                            <?php endif; ?>
-                                        </div>
-                                    </div>
-                                </div>
-                            <?php endforeach; ?>
-                        <?php else : ?>
-                            <div class="rs-center-no-activities" style="grid-column: 1 / -1; padding: 24px; text-align: center; color: #64748b; background: #f8fafc; border-radius: 8px; border: 1px dashed #cbd5e1;">
-                                <p style="margin: 0; font-size: 15px; font-weight: 500;">No activities currently listed for this center.</p>
-                            </div>
-                        <?php endif; ?>
+                    <h3 class="rs-center-modal-section-title">Available Programs &amp; Batches</h3>
+                    <div class="rs-center-modal-programs">
+                        <?php foreach ( $center['programs'] as $prog ) : ?>
+                            <span class="rs-modal-program-pill"><?php echo esc_html( $prog ); ?></span>
+                        <?php endforeach; ?>
                     </div>
                 </div>
 
-                <!-- Facility Highlights -->
+                <!-- Center Highlights -->
                 <div class="rs-center-modal-section">
                     <h3 class="rs-center-modal-section-title">Facility Highlights</h3>
                     <div class="rs-center-modal-features">
@@ -748,23 +923,17 @@ unset( $c );
                     </div>
                 </div>
 
-                <!-- Modal Actions (Close button removed from bottom) -->
+                <!-- Modal Actions -->
                 <div class="rs-center-modal-footer">
                     <p class="rs-center-modal-footer-note">
-                        Need personalized batch timings or trial classes? Reach out directly to this center.
+                        Need batch timings or trial classes? Reach out directly to this center.
                     </p>
                     <div class="rs-center-modal-actions">
-                        <?php 
-                        $directions_url = ! empty( $center['map_url'] ) ? $center['map_url'] : ( 'https://www.google.com/maps/search/?api=1&query=' . rawurlencode( 'Rashtrotthana Yoga ' . $center['name'] . ' ' . $center['address'] ) );
-                        $enquire_url    = add_query_arg( array(
-                            'topic'  => 'center-inquiry',
-                            'center' => $center['name'] ?? '',
-                        ), home_url( '/contact-us/' ) );
-                        ?>
-                        <a href="<?php echo esc_url( $directions_url ); ?>" target="_blank" rel="noopener" class="rs-center-modal-directions-btn">
+                        <button type="button" class="rs-center-modal-close-btn" data-close-modal="true">Close</button>
+                        <a href="https://www.google.com/maps/search/?api=1&query=<?php echo rawurlencode( 'Rashtrotthana Yoga ' . $center['name'] . ' ' . $center['address'] ); ?>" target="_blank" rel="noopener" class="rs-center-modal-directions-btn">
                             <span>Get Directions ↗</span>
                         </a>
-                        <a href="<?php echo esc_url( $enquire_url ); ?>" class="rs-center-modal-enquire-btn">
+                        <a href="<?php echo esc_url( home_url('/contact-us/') ); ?>" class="rs-center-modal-enquire-btn">
                             <span>Enquire Now →</span>
                         </a>
                     </div>
@@ -822,35 +991,42 @@ document.addEventListener('DOMContentLoaded', function () {
         zoomControl: true
     }).setView([12.9716, 77.5946], 11);
 
-    var tileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-    L.tileLayer(tileUrl, {
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
         subdomains: 'abcd',
         maxZoom: 19
     }).addTo(map);
 
-    var mapIconUrl = '<?php echo esc_url( get_template_directory_uri() . "/assets/images/map_icon.png" ); ?>';
-
     function createMarkerIcon(isHighlighted) {
+        var gradId = 'pinGrad_' + (isHighlighted ? 'hl' : 'norm');
         return L.divIcon({
             className: 'rs-leaflet-custom-marker',
-            html: '<div class="rs-map-flag-pin' + (isHighlighted ? ' is-highlighted' : '') + '">' +
-                  '<div class="rs-flag-base-shadow"></div>' +
-                  '<img src="' + mapIconUrl + '" class="rs-map-flag-img" alt="Center Marker">' +
-                  '<div class="rs-flag-pulse"></div>' +
+            html: '<div class="rs-map-marker-pin' + (isHighlighted ? ' is-highlighted' : '') + '">' +
+                  '<div class="rs-marker-svg-wrap">' +
+                  '<svg viewBox="0 0 36 44" width="36" height="44" fill="none" xmlns="http://www.w3.org/2000/svg">' +
+                  '<path d="M18 0C8.05887 0 0 8.05887 0 18C0 29.5 18 44 18 44C18 44 36 29.5 36 18C36 8.05887 27.9411 0 18 0Z" fill="url(#' + gradId + ')"/>' +
+                  '<circle cx="18" cy="18" r="8" fill="#FFF8EE"/>' +
+                  '<circle cx="18" cy="18" r="4.5" fill="' + (isHighlighted ? '#C84F18' : '#8F171D') + '"/>' +
+                  '<defs>' +
+                  '<linearGradient id="' + gradId + '" x1="0" y1="0" x2="36" y2="44" gradientUnits="userSpaceOnUse">' +
+                  (isHighlighted 
+                    ? '<stop stop-color="#FFD166"/><stop offset="1" stop-color="#F36A21"/>'
+                    : '<stop stop-color="#F9B72A"/><stop offset="1" stop-color="#F36A21"/>') +
+                  '</linearGradient>' +
+                  '</defs>' +
+                  '</svg>' +
+                  '</div>' +
+                  '<div class="rs-marker-pulse"></div>' +
                   '</div>',
-            iconSize: [40, 40],
-            iconAnchor: [20, 38],
-            popupAnchor: [0, -38]
+            iconSize: [36, 44],
+            iconAnchor: [18, 44],
+            popupAnchor: [0, -42]
         });
     }
 
     var allMarkersLayer = L.featureGroup().addTo(map);
-    var initialBounds = null;
-    var autoReturnTimer = null;
-    var isSoloMode = false;
 
-    // Create Leaflet markers for all Centers with Bhagwa flag icon & hover tooltip
+    // Create Leaflet markers for all 23 centers
     centersData.forEach(function (center) {
         if (!center.lat || !center.lng) return;
 
@@ -859,22 +1035,6 @@ document.addEventListener('DOMContentLoaded', function () {
             title: center.name,
             riseOnHover: true
         });
-
-        // Hover tooltip showing which center it is
-        marker.bindTooltip(
-            '<div class="rs-map-flag-tooltip-box">' +
-                '<span class="rs-flag-tooltip-name">' + center.name + '</span>' +
-                (center.area ? '<span class="rs-flag-tooltip-area">' + center.area + '</span>' : '') +
-            '</div>',
-            {
-                permanent: false,
-                direction: 'top',
-                offset: [14, -50],
-                className: 'rs-flag-leaflet-tooltip'
-            }
-        );
-
-        var directionsUrl = center.map_url || ('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent('Rashtrotthana Yoga ' + center.name + ' ' + (center.address || '')));
 
         var popupContent = 
             '<div class="rs-map-popup-inner">' +
@@ -888,16 +1048,13 @@ document.addEventListener('DOMContentLoaded', function () {
                     center.area +
                 '</p>' +
                 '<p class="rs-map-popup-timing">☀ ' + (center.timing_label || center.hours) + '</p>' +
-                '<div style="display:flex;gap:6px;margin-top:10px;">' +
-                    '<button type="button" class="rs-map-popup-btn rs-open-center-modal-btn" data-modal="center-modal-' + center.id + '" style="flex:1;margin-top:0;">View Details →</button>' +
-                    '<a href="' + directionsUrl + '" target="_blank" rel="noopener" class="rs-map-popup-btn" style="flex:1;margin-top:0;background:var(--color-maroon);color:#fff;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;">Directions ↗</a>' +
-                '</div>' +
+                '<button type="button" class="rs-map-popup-btn rs-open-center-modal-btn" data-modal="center-modal-' + center.id + '">View Details →</button>' +
             '</div>';
 
         marker.bindPopup(popupContent, { maxWidth: 280, className: 'rs-custom-leaflet-popup' });
 
         marker.on('click', function () {
-            highlightCenter(center.id, true);
+            highlightCenter(center.id, false);
         });
 
         markersMap[center.id] = marker;
@@ -905,130 +1062,58 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     if (centersData.length > 0) {
-        initialBounds = allMarkersLayer.getBounds();
-        map.fitBounds(initialBounds, { padding: [36, 36] });
+        map.fitBounds(allMarkersLayer.getBounds(), { padding: [36, 36] });
     }
 
-    function refreshCentersMapLayout(refit) {
-        if (!map) return;
-        map.invalidateSize({ animate: false });
-        if (refit && initialBounds && !isSoloMode) {
-            map.fitBounds(initialBounds, { padding: [28, 28] });
-        }
-    }
-    setTimeout(function () { refreshCentersMapLayout(true); }, 250);
-    setTimeout(function () { refreshCentersMapLayout(true); }, 750);
-    window.addEventListener('resize', function () {
-        refreshCentersMapLayout(true);
-    });
-
-    // Highlighting Logic: Show ONLY clicked center on map, then automatically return to original position
+    // Highlighting Logic
     function highlightCenter(centerId, doFly) {
-        if (autoReturnTimer) {
-            clearTimeout(autoReturnTimer);
-            autoReturnTimer = null;
+        if (activeMarkerId && markersMap[activeMarkerId]) {
+            markersMap[activeMarkerId].setIcon(createMarkerIcon(false));
+            markersMap[activeMarkerId].setZIndexOffset(0);
         }
+        cards.forEach(function (c) { c.classList.remove('is-active'); });
 
+        activeMarkerId = centerId;
         var marker = markersMap[centerId];
         var card = document.getElementById('card-' + centerId);
-        if (!marker) return;
 
-        isSoloMode = true;
-        activeMarkerId = centerId;
-
-        cards.forEach(function (c) { c.classList.remove('is-active'); });
         if (card) {
             card.classList.add('is-active');
         }
 
-        // Show ONLY this center on the map; hide all others
-        centersData.forEach(function (c) {
-            var m = markersMap[c.id];
-            if (m) {
-                if (c.id === centerId) {
-                    if (!allMarkersLayer.hasLayer(m)) {
-                        allMarkersLayer.addLayer(m);
-                    }
-                    m.setIcon(createMarkerIcon(true));
-                    m.setZIndexOffset(1000);
-                } else {
-                    if (allMarkersLayer.hasLayer(m)) {
-                        allMarkersLayer.removeLayer(m);
-                    }
-                }
-            }
-        });
-
-        if (doFly) {
-            map.flyTo(marker.getLatLng(), 15, { duration: 0.8 });
-            setTimeout(function () {
+        if (marker) {
+            marker.setIcon(createMarkerIcon(true));
+            marker.setZIndexOffset(1000);
+            if (doFly) {
+                map.flyTo(marker.getLatLng(), 15, { duration: 0.8 });
+                setTimeout(function () {
+                    marker.openPopup();
+                }, 400);
+            } else {
                 marker.openPopup();
-            }, 350);
-        } else {
-            marker.openPopup();
-        }
+            }
 
-        var centerObj = centersData.find(function(c) { return c.id === centerId; });
-        if (mapTitleText && centerObj) {
-            mapTitleText.textContent = centerObj.name;
+            var centerObj = centersData.find(function(c) { return c.id === centerId; });
+            if (mapTitleText && centerObj) {
+                mapTitleText.textContent = centerObj.name;
+            }
         }
-
-        // Return to original position after 4.5 seconds
-        autoReturnTimer = setTimeout(function () {
-            resetAllMarkersHighlight();
-        }, 4500);
     }
 
     function resetAllMarkersHighlight() {
-        if (autoReturnTimer) {
-            clearTimeout(autoReturnTimer);
-            autoReturnTimer = null;
+        if (activeMarkerId && markersMap[activeMarkerId]) {
+            markersMap[activeMarkerId].setIcon(createMarkerIcon(false));
+            markersMap[activeMarkerId].setZIndexOffset(0);
         }
-        isSoloMode = false;
         activeMarkerId = null;
-
-        // Restore all markers matching current filters
-        centersData.forEach(function (c) {
-            var m = markersMap[c.id];
-            if (m) {
-                m.setIcon(createMarkerIcon(false));
-                m.setZIndexOffset(0);
-                var card = document.getElementById('card-' + c.id);
-                if (matchingCards.length === 0 || matchingCards.indexOf(card) !== -1) {
-                    if (!allMarkersLayer.hasLayer(m)) {
-                        allMarkersLayer.addLayer(m);
-                    }
-                }
-            }
-        });
-
         cards.forEach(function (c) { c.classList.remove('is-active'); });
-        map.closePopup();
-
         if (mapTitleText) {
-            var visibleCount = matchingCards.length || centersData.length;
-            mapTitleText.textContent = 'All ' + visibleCount + ' Centers on Map';
+            mapTitleText.textContent = 'All 23 Centers on Map';
         }
-
-        // Fly back to original bounds
-        if (initialBounds && initialBounds.isValid()) {
-            map.flyToBounds(initialBounds, { padding: [36, 36], duration: 0.9 });
+        if (allMarkersLayer.getLayers().length > 0) {
+            map.fitBounds(allMarkersLayer.getBounds(), { padding: [36, 36] });
         }
     }
-
-    // Reset view when popup is closed
-    map.on('popupclose', function () {
-        if (isSoloMode) {
-            resetAllMarkersHighlight();
-        }
-    });
-
-    // Reset view when clicked outside markers on map
-    map.on('click', function (e) {
-        if (isSoloMode && (!e.originalEvent || !e.originalEvent.target.closest('.rs-leaflet-custom-marker'))) {
-            resetAllMarkersHighlight();
-        }
-    });
 
     // ============================================================
     // 2. FILTERING, SEARCH & PROGRESSIVE "SEE MORE" DISPLAY
@@ -1219,29 +1304,12 @@ document.addEventListener('DOMContentLoaded', function () {
     // ============================================================
     // 4. REDESIGNED MODAL POPUP LOGIC WITH BACKGROUND BLUR
     // ============================================================
-    var lockedScrollY = 0;
-
     function openModal(modalId) {
         var modal = document.getElementById(modalId);
         if (!modal) return;
-        if (autoReturnTimer) {
-            clearTimeout(autoReturnTimer);
-            autoReturnTimer = null;
-        }
-        if (!body.classList.contains('rs-center-modal-open')) {
-            lockedScrollY = window.scrollY || window.pageYOffset || 0;
-            document.documentElement.classList.add('rs-center-modal-locked');
-            body.classList.add('rs-center-modal-open');
-            body.style.position = 'fixed';
-            body.style.top = '-' + lockedScrollY + 'px';
-            body.style.left = '0';
-            body.style.right = '0';
-            body.style.width = '100%';
-        }
         modal.classList.add('is-open');
         modal.setAttribute('aria-hidden', 'false');
-        var modalScroller = modal.querySelector('.rs-center-modal-container');
-        if (modalScroller) modalScroller.scrollTop = 0;
+        body.classList.add('rs-center-modal-open');
         var closeBtn = modal.querySelector('.rs-center-modal-close');
         if (closeBtn) closeBtn.focus();
     }
@@ -1251,16 +1319,7 @@ document.addEventListener('DOMContentLoaded', function () {
             modal.classList.remove('is-open');
             modal.setAttribute('aria-hidden', 'true');
         });
-        if (body.classList.contains('rs-center-modal-open')) {
-            document.documentElement.classList.remove('rs-center-modal-locked');
-            body.classList.remove('rs-center-modal-open');
-            body.style.position = '';
-            body.style.top = '';
-            body.style.left = '';
-            body.style.right = '';
-            body.style.width = '';
-            window.scrollTo(0, lockedScrollY);
-        }
+        body.classList.remove('rs-center-modal-open');
     }
 
     document.addEventListener('click', function (e) {
@@ -1285,104 +1344,6 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Initial render
     updateCardVisibility();
-
-    // Hash checking logic to automatically open center details modal
-    function handleCenterHash() {
-        if (!window.location.hash) return;
-        var rawHash = window.location.hash.substring(1).toLowerCase();
-        var slug = rawHash.replace(/^center-modal-/, '').replace(/^center-/, '').replace(/^card-/, '');
-        var aliasMap = {
-            'kg-nagar': 'kgnagar',
-            'rbi-layout': 'rbilayout',
-            'kempegowda-nagar': 'kgnagar'
-        };
-        if (aliasMap[slug]) slug = aliasMap[slug];
-
-        setTimeout(function() {
-            var modalId = 'center-modal-' + slug;
-            var targetModal = document.getElementById(modalId);
-            if (targetModal) {
-                openModal(modalId);
-                var targetCard = document.getElementById('card-' + slug);
-                if (targetCard) {
-                    var moreSection = document.getElementById('rs-centers-more-section');
-                    if (moreSection && moreSection.contains(targetCard)) {
-                        moreSection.style.display = 'block';
-                    }
-                    targetCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                }
-            }
-        }, 350);
-    }
-
-    handleCenterHash();
-    window.addEventListener('hashchange', handleCenterHash);
-
-    // Check url params for locate logic or search query from homepage
-    var urlParams = new URLSearchParams(window.location.search);
-    var initialQuery = urlParams.get('q') || urlParams.get('search');
-    if (initialQuery && searchInput) {
-        searchInput.value = initialQuery;
-        onFilterChange();
-        setTimeout(function() {
-            var dirSection = document.querySelector('.rs-centers-directory');
-            if (dirSection) {
-                dirSection.scrollIntoView({ behavior: 'smooth' });
-            }
-        }, 150);
-    }
-    if (urlParams.get('locate') === '1') {
-        if ("geolocation" in navigator) {
-            navigator.geolocation.getCurrentPosition(function(position) {
-                var lat = position.coords.latitude;
-                var lng = position.coords.longitude;
-                sortByProximity(lat, lng);
-            });
-        }
-    }
-
-    function sortByProximity(userLat, userLng) {
-        // Calculate distance for all cards
-        cards.forEach(function(card) {
-            var cLat = parseFloat(card.dataset.lat);
-            var cLng = parseFloat(card.dataset.lng);
-            if (!isNaN(cLat) && !isNaN(cLng)) {
-                // simple euclidean distance for small area (Bengaluru)
-                card.distance = Math.pow(cLat - userLat, 2) + Math.pow(cLng - userLng, 2);
-            } else {
-                card.distance = 9999;
-            }
-        });
-
-        // Sort DOM elements
-        cards.sort(function(a, b) {
-            return a.distance - b.distance;
-        });
-
-        // Re-append all to top grid to show them all sorted
-        var fragment = document.createDocumentFragment();
-        cards.forEach(function(card) {
-            card.style.display = 'flex'; // Make them visible
-            fragment.appendChild(card);
-        });
-
-        topGrid.innerHTML = '';
-        topGrid.appendChild(fragment);
-        if (moreGrid) moreGrid.innerHTML = '';
-        if (seeMoreWrap) seeMoreWrap.style.display = 'none';
-
-        // Update bounds for map
-        var sortedBounds = L.latLngBounds([]);
-        cards.forEach(function(card) {
-            if (!isNaN(parseFloat(card.dataset.lat))) {
-                sortedBounds.extend([parseFloat(card.dataset.lat), parseFloat(card.dataset.lng)]);
-            }
-        });
-        if (map && sortedBounds.isValid()) {
-            map.fitBounds(sortedBounds, { padding: [40, 40] });
-        }
-    }
-
 });
 </script>
 
