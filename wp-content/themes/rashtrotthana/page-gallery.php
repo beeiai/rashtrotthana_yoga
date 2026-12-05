@@ -1086,6 +1086,21 @@ $gallery_events = rs_get_gallery_albums();
 </style>
 
 <main class="rs-gallery-page" id="main-content">
+    <header class="rs-gallery-header-section" aria-labelledby="gallery-page-heading">
+        <div class="rs-container">
+            <div class="rs-gallery-title-block">
+                <div class="rs-gallery-eyebrow">
+                    <span class="rs-gallery-eyebrow-dot" aria-hidden="true"></span>
+                    <span>COMMUNITY GALLERY</span>
+                </div>
+                <h1 id="gallery-page-heading" class="rs-gallery-page-title">Moments of <em>Serenity &amp; Practice</em></h1>
+                <p class="rs-gallery-page-subtitle">
+                    Explore celebrations, workshops, and daily yoga gatherings across our Bengaluru centers.
+                </p>
+            </div>
+        </div>
+    </header>
+
     <!-- Main Event Galleries Showcase Section -->
     <section class="rs-gallery-section" id="event-albums-section">
         <div class="rs-container">
