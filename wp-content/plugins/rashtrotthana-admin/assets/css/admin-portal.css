@@ -2071,6 +2071,15 @@
     min-height: 0;
 }
 
+.radm-modal-body > * {
+    flex-shrink: 0;
+}
+
+.radm-modal-body .radm-card {
+    flex-shrink: 0;
+    overflow: visible;
+}
+
 .radm-modal-footer {
     padding: 14px 22px;
     border-top: 1px solid var(--radm-border);
@@ -3598,8 +3607,9 @@
 }
 
 .radm-tag-box {
+    position: relative;
     min-height: 44px;
-    padding: 6px 10px;
+    padding: 8px 36px 8px 12px;
     border: 1.5px solid var(--radm-border);
     border-radius: 10px;
     background: #ffffff;
@@ -3609,6 +3619,24 @@
     gap: 6px;
     cursor: pointer;
     transition: all 0.18s ease;
+}
+
+.radm-tag-box::after {
+    content: "";
+    position: absolute;
+    right: 14px;
+    top: 50%;
+    width: 8px;
+    height: 8px;
+    border-right: 2px solid #64748b;
+    border-bottom: 2px solid #64748b;
+    transform: translateY(-65%) rotate(45deg);
+    transition: transform 0.18s ease;
+    pointer-events: none;
+}
+
+.radm-tag-box.is-focused::after {
+    transform: translateY(-35%) rotate(-135deg);
 }
 
 .radm-tag-box:hover,
@@ -3667,10 +3695,9 @@
 
 /* Tag Dropdown Panel */
 .radm-tag-dropdown {
-    position: absolute;
-    top: calc(100% + 6px);
-    left: 0;
-    right: 0;
+    position: relative;
+    margin-top: 6px;
+    width: 100%;
     background: #ffffff;
     border: 1px solid var(--radm-border);
     border-radius: 10px;
@@ -3693,26 +3720,61 @@
 
 .radm-tag-opt-row {
     display: flex;
-    flex-direction: column;
-    padding: 8px 14px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 14px;
     cursor: pointer;
     transition: background 0.15s;
-    position: relative;
-    padding-left: 38px;
 }
 
 .radm-tag-opt-row:hover {
     background: #f0fdf4;
 }
 
+.radm-tag-opt-info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+}
+
 .radm-tag-opt-row input[type="checkbox"] {
-    position: absolute;
-    left: 14px;
-    top: 10px;
-    width: 16px;
-    height: 16px;
+    width: 17px;
+    height: 17px;
+    flex-shrink: 0;
     accent-color: var(--radm-green-primary, #2E7D32);
     margin: 0;
+    cursor: pointer;
+}
+
+.radm-cr-mod-opt {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 13px;
+    cursor: pointer;
+    padding: 7px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--radm-border, #e2e8f0);
+    background: #ffffff;
+    transition: background 0.15s, border-color 0.15s;
+}
+
+.radm-cr-mod-opt:hover {
+    background: #f0fdf4;
+    border-color: #bbf7d0;
+}
+
+.radm-cr-mod-opt input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    accent-color: var(--radm-green-primary, #2E7D32);
+    margin: 0;
+    cursor: pointer;
 }
 
 .radm-tag-opt-title {
@@ -3728,6 +3790,13 @@
 }
 
 /* Center Checkbox Pill */
+.radm-centers-checklist {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 8px;
+    overflow: visible;
+}
+
 .radm-center-check-pill {
     display: flex;
     align-items: center;

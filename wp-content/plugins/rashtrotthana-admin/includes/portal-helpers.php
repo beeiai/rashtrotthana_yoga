@@ -47,19 +47,155 @@ function radm_get_all_modules(): array {
             'icon'   => '<path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/>',
             'desc'   => 'Staff roles, access permissions & center scopes',
         ],
-                'pages'         => [
+        'centers'       => [
+            'slug'   => 'radm-centers',
+            'label'  => 'Centers',
+            'icon'   => '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>',
+            'desc'   => 'Centers, operating hours & yoga batches',
+        ],
+        'pages'         => [
             'slug'   => 'radm-pages',
             'label'  => 'Content Pages',
             'icon'   => '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/>',
-            'desc'   => 'Centers, Activities, News & More',
+            'desc'   => 'Activities, Events, FAQs & Inquiries',
+        ],
+        'news'          => [
+            'slug'   => 'radm-news',
+            'label'  => 'News & Updates',
+            'icon'   => '<path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8V6Z"/>',
+            'desc'   => 'News articles, announcements & press releases',
         ],
         'settings'      => [
             'slug'   => 'radm-settings',
             'label'  => 'Settings',
             'icon'   => '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/>',
-            'desc'   => 'System configurations & integration keys',
+            'desc'   => 'Organization branding & global contact settings',
         ],
     ];
+}
+
+/**
+ * Returns the 8 assignable module options shown in Roles & Responsibilities.
+ * Combines Registrations & Form Groups into one permission option.
+ */
+function radm_get_assignable_modules(): array {
+    return [
+        'dashboard'           => [
+            'label'   => 'Dashboard',
+            'desc'    => 'Overview, quick stats & recent activity',
+            'modules' => [ 'dashboard' ],
+        ],
+        'registrations_forms' => [
+            'label'   => 'Registration & Form Groups',
+            'desc'    => 'Participant submissions, exports & center form links',
+            'modules' => [ 'registrations', 'form-groups' ],
+        ],
+        'gallery'             => [
+            'label'   => 'Gallery',
+            'desc'    => 'Event photo galleries & media management',
+            'modules' => [ 'gallery' ],
+        ],
+        'whatsapp'            => [
+            'label'   => 'WATI',
+            'desc'    => 'WhatsApp templates, messaging & broadcasts',
+            'modules' => [ 'whatsapp' ],
+        ],
+        'pages'               => [
+            'label'   => 'Content Pages',
+            'desc'    => 'Activities, Events, FAQs & Inquiries',
+            'modules' => [ 'pages' ],
+        ],
+        'news'                => [
+            'label'   => 'News & Updates',
+            'desc'    => 'News articles, announcements & press releases',
+            'modules' => [ 'news' ],
+        ],
+        'centers'             => [
+            'label'   => 'Centers',
+            'desc'    => 'Centers, operating hours & yoga batch timings',
+            'modules' => [ 'centers' ],
+        ],
+        'settings'            => [
+            'label'   => 'Settings',
+            'desc'    => 'Organization branding & global contact settings',
+            'modules' => [ 'settings' ],
+        ],
+    ];
+}
+
+/**
+ * Expand UI assignable module keys (e.g. 'registrations_forms') into underlying portal keys.
+ */
+function radm_expand_module_keys( array $raw_keys ): array {
+    $assignable  = radm_get_assignable_modules();
+    $valid_real  = array_keys( radm_get_all_modules() );
+    $expanded    = [];
+
+    foreach ( $raw_keys as $rk ) {
+        $rk = sanitize_key( (string) $rk );
+        if ( $rk === 'roles' || $rk === '' ) {
+            continue;
+        }
+        if ( isset( $assignable[ $rk ] ) ) {
+            foreach ( $assignable[ $rk ]['modules'] as $mk ) {
+                $expanded[] = $mk;
+            }
+        } elseif ( in_array( $rk, $valid_real, true ) ) {
+            $expanded[] = $rk;
+        }
+    }
+
+    return array_values( array_unique( $expanded ) );
+}
+
+/**
+ * Collapse underlying portal module keys into UI assignable option keys.
+ */
+function radm_collapse_module_keys( array $allowed_keys ): array {
+    $assignable = radm_get_assignable_modules();
+    $collapsed  = [];
+    foreach ( $assignable as $opt_key => $meta ) {
+        foreach ( $meta['modules'] as $mk ) {
+            if ( in_array( $mk, $allowed_keys, true ) ) {
+                $collapsed[] = $opt_key;
+                break;
+            }
+        }
+    }
+    return array_values( array_unique( $collapsed ) );
+}
+
+/**
+ * Count posts across one or more post types and statuses.
+ */
+function radm_count_posts_multi( array $post_types, array $statuses = [ 'publish' ] ): int {
+    $total = 0;
+    foreach ( $post_types as $pt ) {
+        $counts = wp_count_posts( $pt );
+        if ( ! $counts ) {
+            continue;
+        }
+        foreach ( $statuses as $st ) {
+            if ( isset( $counts->$st ) ) {
+                $total += (int) $counts->$st;
+            }
+        }
+    }
+    return $total;
+}
+
+/**
+ * Parse a combined event time string (e.g. "6:00 AM – 8:00 AM") into start/end 12h strings.
+ */
+function radm_parse_event_time_range( string $time_str ): array {
+    $time_str = trim( $time_str );
+    if ( $time_str === '' ) {
+        return [ 'start' => '', 'end' => '' ];
+    }
+    $parts = preg_split( '/\s*(?:–|—|-|to)\s*/i', $time_str, 2 );
+    $start = isset( $parts[0] ) ? ( radm_format_time_12h( $parts[0] ) ?: trim( $parts[0] ) ) : '';
+    $end   = isset( $parts[1] ) ? ( radm_format_time_12h( $parts[1] ) ?: trim( $parts[1] ) ) : '';
+    return [ 'start' => $start, 'end' => $end ];
 }
 
 /**
@@ -77,36 +213,15 @@ function radm_get_centers_list(): array {
     ] );
 
     if ( ! empty( $cpt_centers ) ) {
-        $saved = get_option( 'radm_centers_list', [] );
-        $saved_status = [];
-        if ( is_array( $saved ) ) {
-            foreach ( $saved as $s ) {
-                if ( ! empty( $s['id'] ) && isset( $s['status'] ) ) {
-                    $saved_status[ (string) $s['id'] ] = $s['status'];
-                }
-                if ( ! empty( $s['name'] ) && isset( $s['status'] ) ) {
-                    $saved_status[ strtolower( trim( $s['name'] ) ) ] = $s['status'];
-                }
-            }
-        }
-
         $list = [];
         foreach ( $cpt_centers as $c ) {
             $cid  = (string) $c->ID;
             $name = $c->post_title;
-            $norm = strtolower( trim( $name ) );
             $loc  = get_post_meta( $c->ID, 'area', true )
                 ?: ( get_post_meta( $c->ID, 'center_location', true )
                 ?: ( get_post_meta( $c->ID, 'zone', true ) ?: 'Bangalore' ) );
 
             $status = ( $c->post_status === 'publish' ) ? 'active' : 'inactive';
-            if ( isset( $saved_status[ $cid ] ) ) {
-                $status = $saved_status[ $cid ];
-            } elseif ( isset( $saved_status[ 'center-' . $cid ] ) ) {
-                $status = $saved_status[ 'center-' . $cid ];
-            } elseif ( isset( $saved_status[ $norm ] ) ) {
-                $status = $saved_status[ $norm ];
-            }
 
             $list[] = [
                 'id'       => $cid,
@@ -114,25 +229,6 @@ function radm_get_centers_list(): array {
                 'location' => $loc,
                 'status'   => $status,
             ];
-        }
-
-        // Include any custom extra centers added from Settings -> Centers Management (if not in CPT)
-        if ( is_array( $saved ) ) {
-            foreach ( $saved as $s ) {
-                $s_name = strtolower( trim( $s['name'] ?? '' ) );
-                if ( ! empty( $s_name ) && ! in_array( $s['id'] ?? '', [ 'center-1', 'center-2', 'center-3', 'center-4', 'center-5' ], true ) ) {
-                    $already = false;
-                    foreach ( $list as $existing ) {
-                        if ( strtolower( trim( $existing['name'] ) ) === $s_name ) {
-                            $already = true;
-                            break;
-                        }
-                    }
-                    if ( ! $already ) {
-                        $list[] = $s;
-                    }
-                }
-            }
         }
 
         return $list;
@@ -192,7 +288,7 @@ function radm_get_all_roles(): array {
             'key'             => 'radm_admin',
             'name'            => 'Admin (Content & Reg)',
             'is_system'       => true,
-            'modules'         => [ 'dashboard', 'registrations', 'gallery', 'form-groups', 'whatsapp', 'pages' ],
+            'modules'         => [ 'dashboard', 'registrations', 'gallery', 'form-groups', 'whatsapp', 'centers', 'pages', 'news' ],
             'restrict_center' => false,
             'centers'         => [],
         ],
@@ -304,7 +400,7 @@ function radm_get_user_module_permissions( int $user_id = 0 ): array {
     switch ( $primary_role ) {
         case 'radm_admin':
             return [
-                'modules'         => [ 'dashboard', 'registrations', 'gallery', 'form-groups', 'whatsapp', 'pages' ],
+                'modules'         => [ 'dashboard', 'registrations', 'gallery', 'form-groups', 'whatsapp', 'centers', 'pages', 'news' ],
                 'restrict_center' => false,
                 'centers'         => [],
                 'is_super_admin'  => false,
@@ -1003,20 +1099,14 @@ window.RADMConfig = window.RADMConfig || {
                 <span class="radm-nav-label"><?php echo esc_html( $item['label'] ); ?></span>
             </a>
             <?php if ( $mod_key === 'pages' ) : 
-                $cur_sec = sanitize_key( $_GET['section'] ?? 'centers' );
+                $cur_sec = sanitize_key( $_GET['section'] ?? 'activities' );
             ?>
             <div class="radm-nav-sub">
-                <a href="<?php echo esc_url( admin_url( 'admin.php?page=radm-pages&section=centers' ) ); ?>" class="radm-nav-sub-item<?php echo ( $current_page === 'radm-pages' && $cur_sec === 'centers' ) ? ' active' : ''; ?>">
-                    <span class="radm-sub-dot"></span> Centers
-                </a>
                 <a href="<?php echo esc_url( admin_url( 'admin.php?page=radm-pages&section=activities' ) ); ?>" class="radm-nav-sub-item<?php echo ( $current_page === 'radm-pages' && $cur_sec === 'activities' ) ? ' active' : ''; ?>">
                     <span class="radm-sub-dot"></span> Activities
                 </a>
                 <a href="<?php echo esc_url( admin_url( 'admin.php?page=radm-pages&section=events' ) ); ?>" class="radm-nav-sub-item<?php echo ( $current_page === 'radm-pages' && $cur_sec === 'events' ) ? ' active' : ''; ?>">
                     <span class="radm-sub-dot"></span> Events
-                </a>
-                <a href="<?php echo esc_url( admin_url( 'admin.php?page=radm-pages&section=news' ) ); ?>" class="radm-nav-sub-item<?php echo ( $current_page === 'radm-pages' && $cur_sec === 'news' ) ? ' active' : ''; ?>">
-                    <span class="radm-sub-dot"></span> News &amp; Updates
                 </a>
                 <a href="<?php echo esc_url( admin_url( 'admin.php?page=radm-pages&section=faqs' ) ); ?>" class="radm-nav-sub-item<?php echo ( $current_page === 'radm-pages' && $cur_sec === 'faqs' ) ? ' active' : ''; ?>">
                     <span class="radm-sub-dot"></span> FAQs

@@ -2112,8 +2112,11 @@ $news_dataset   = rs_get_news();
                 </div>
             </div>
 
+            <?php
+            $has_events_in_db = ! empty( $events_dataset );
+            ?>
             <!-- Events Carousel Stage (With Left & Right Side Arrows) -->
-            <div class="rs-carousel-stage" id="events-carousel-stage">
+            <div class="rs-carousel-stage" id="events-carousel-stage"<?php echo $has_events_in_db ? '' : ' style="display:none;"'; ?>>
                 <!-- Left End Arrow -->
                 <button type="button" class="rs-carousel-side-arrow rs-arrow-prev" id="events-btn-prev" aria-label="Previous events">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
@@ -2188,20 +2191,20 @@ $news_dataset   = rs_get_news();
             </div>
 
             <!-- Empty State for Events -->
-            <div class="rs-events-empty-state" id="events-empty-state">
+            <div class="rs-events-empty-state<?php echo $has_events_in_db ? '' : ' is-visible'; ?>" id="events-empty-state">
                 <span class="empty-icon">🌱</span>
-                <h3>No Events Found</h3>
-                <p>No upcoming events match your selected filters. Try choosing "All Categories" or resetting your search.</p>
-                <button type="button" class="rs-events-reset-btn rs-trigger-reset">Clear Filters</button>
+                <h3><?php echo $has_events_in_db ? 'No Events Found' : 'No Upcoming Events Right Now'; ?></h3>
+                <p><?php echo $has_events_in_db ? 'No upcoming events match your selected filters. Try choosing "All Categories" or resetting your search.' : 'There are no events published right now. Please check back soon for upcoming workshops, retreats, and celebrations.'; ?></p>
+                <button type="button" class="rs-events-reset-btn rs-trigger-reset"<?php echo $has_events_in_db ? '' : ' style="display:none;"'; ?>>Clear Filters</button>
             </div>
 
             <!-- Centered Dots & Status Bar Below Section -->
-            <div class="rs-carousel-sub-bar" id="events-carousel-controls">
+            <div class="rs-carousel-sub-bar" id="events-carousel-controls"<?php echo $has_events_in_db ? '' : ' style="display:none;"'; ?>>
                 <div class="rs-carousel-dots" id="events-carousel-dots" role="tablist" aria-label="Event slides">
                     <!-- Populated via JS -->
                 </div>
                 <div class="rs-carousel-page-status" id="events-carousel-status">
-                    Slide 1 of <?php echo ceil(count($events_dataset) / 3); ?>
+                    Slide 1 of <?php echo max( 1, ceil( count( $events_dataset ) / 3 ) ); ?>
                 </div>
             </div>
         </div>
@@ -2665,16 +2668,29 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         // Empty states
+        var eventsStage = document.getElementById('events-carousel-stage');
+        var eventsControls = document.getElementById('events-carousel-controls');
+        var newsStage = document.getElementById('news-carousel-stage');
+        var newsControls = document.getElementById('news-carousel-controls');
+
         if (visibleEvents === 0 && eventsSection.style.display !== 'none') {
             eventsEmptyState.classList.add('is-visible');
+            if (eventsStage) eventsStage.style.display = 'none';
+            if (eventsControls) eventsControls.style.display = 'none';
         } else {
             eventsEmptyState.classList.remove('is-visible');
+            if (eventsStage) eventsStage.style.display = '';
+            if (eventsControls) eventsControls.style.display = '';
         }
 
         if (visibleNews === 0 && newsSection.style.display !== 'none') {
             newsEmptyState.classList.add('is-visible');
+            if (newsStage) newsStage.style.display = 'none';
+            if (newsControls) newsControls.style.display = 'none';
         } else {
             newsEmptyState.classList.remove('is-visible');
+            if (newsStage) newsStage.style.display = '';
+            if (newsControls) newsControls.style.display = '';
         }
 
         // Counter message

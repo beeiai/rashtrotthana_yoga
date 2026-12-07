@@ -6,9 +6,14 @@
 
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
-$section = sanitize_key( $_GET['section'] ?? 'centers' );
-if ( ! in_array( $section, [ 'centers', 'activities', 'events', 'news', 'faqs', 'inquiries', 'activity-inquiries' ], true ) ) {
-    $section = 'centers';
+$is_standalone = isset( $radm_standalone_section ) && in_array( $radm_standalone_section, [ 'centers', 'news' ], true );
+if ( $is_standalone ) {
+    $section = $radm_standalone_section;
+} else {
+    $section = sanitize_key( $_GET['section'] ?? 'activities' );
+    if ( ! in_array( $section, [ 'activities', 'events', 'faqs', 'inquiries', 'activity-inquiries' ], true ) ) {
+        $section = 'activities';
+    }
 }
 
 // Global cached lists for dropdowns throughout this module
@@ -28,14 +33,14 @@ $all_activities_list = get_posts( [
     'order'          => 'ASC',
 ] );
 
-// Counts for tabs
-$count_centers    = count( $all_centers_list ) ?: (int) wp_count_posts( 'rs_center' )->publish;
-$count_activities = count( $all_activities_list ) ?: (int) wp_count_posts( 'activity' )->publish;
-$count_events     = (int) wp_count_posts( 'event' )->publish;
-$count_news       = (int) wp_count_posts( 'post' )->publish;
-$count_faqs       = (int) wp_count_posts( 'faq' )->publish;
+// Counts for tabs (include both CPT slugs and publish + draft to match section tables)
+$count_centers    = radm_count_posts_multi( [ 'rs_center', 'center' ], [ 'publish', 'draft' ] );
+$count_activities = radm_count_posts_multi( [ 'activity', 'rs_activity' ], [ 'publish', 'draft' ] );
+$count_events     = radm_count_posts_multi( [ 'event', 'rs_event' ], [ 'publish', 'draft' ] );
+$count_news       = radm_count_posts_multi( [ 'post' ], [ 'publish', 'draft' ] );
+$count_faqs       = radm_count_posts_multi( [ 'faq', 'rs_faq' ], [ 'publish', 'draft' ] );
 
-// Inquiries breakdown: Contact vs Activity Registrations
+// Inquiries breakdown: Contact vs Activity / Event Registrations
 $all_inquiry_ids = get_posts( [
     'post_type'      => 'rs_inquiry',
     'post_status'    => 'publish',
@@ -45,8 +50,16 @@ $all_inquiry_ids = get_posts( [
 $count_contact_inquiries  = 0;
 $count_activity_inquiries = 0;
 foreach ( $all_inquiry_ids as $inq_post_id ) {
-    $inq_act = get_post_meta( $inq_post_id, '_rs_activity', true );
-    if ( ! empty( $inq_act ) ) {
+    $inq_act    = get_post_meta( $inq_post_id, '_rs_activity', true );
+    $inq_evt    = (int) get_post_meta( $inq_post_id, '_rs_event_id', true );
+    $inq_act_id = (int) get_post_meta( $inq_post_id, '_rs_activity_id', true );
+    if ( $inq_evt > 0 && ! in_array( get_post_status( $inq_evt ), [ 'publish', 'draft' ], true ) ) {
+        continue;
+    }
+    if ( $inq_act_id > 0 && ! in_array( get_post_status( $inq_act_id ), [ 'publish', 'draft' ], true ) ) {
+        continue;
+    }
+    if ( ! empty( $inq_act ) || $inq_evt > 0 ) {
         $count_activity_inquiries++;
     } else {
         $count_contact_inquiries++;
@@ -54,10 +67,10 @@ foreach ( $all_inquiry_ids as $inq_post_id ) {
 }
 
 $titles = [
-    'centers'            => [ 'Centers Management', 'Add, edit, or customize Rashtrotthana branch locations & details.' ],
+    'centers'            => [ 'Centers', 'Add, edit, or customize Rashtrotthana branch locations, operating hours & yoga batches.' ],
     'activities'         => [ 'Activities & Classes', 'Manage yoga programs, schedules, batches, and activities.' ],
     'events'             => [ 'Events Management', 'Create and oversee upcoming campus events & masterclasses.' ],
-    'news'               => [ 'News & Press Releases', 'Publish updates, news announcements, and articles.' ],
+    'news'               => [ 'News & Updates', 'Publish updates, news announcements, and articles.' ],
     'faqs'               => [ 'FAQ Questions Management', 'Manage frequently asked questions displayed on Contact Us and Help pages.' ],
     'inquiries'          => [ 'Contact Form Inquiries', 'View and respond to general inquiries submitted from the Contact Us page.' ],
     'activity-inquiries' => [ 'Activity Registrations & Enquiries', 'Manage student applications and batch inquiries submitted for yoga & cultural programs.' ],
@@ -66,13 +79,10 @@ $titles = [
 radm_portal_header( $titles[ $section ][0], $titles[ $section ][1] );
 ?>
 
+<?php if ( ! $is_standalone ) : ?>
 <!-- ── Top Tabs Navigation ────────────────────────────────────────────────── -->
 <div class="radm-reg-topbar" style="margin-bottom: 22px;">
     <div class="radm-tabs" style="width: 100%; border-bottom: 2px solid var(--radm-border); display: flex; gap: 4px; overflow-x: auto;">
-        <a href="<?php echo esc_url( admin_url( 'admin.php?page=radm-pages&section=centers' ) ); ?>"
-           class="radm-tab<?php echo $section === 'centers' ? ' active' : ''; ?>">
-            🏢 Centers (<?php echo esc_html( $count_centers ); ?>)
-        </a>
         <a href="<?php echo esc_url( admin_url( 'admin.php?page=radm-pages&section=activities' ) ); ?>"
            class="radm-tab<?php echo $section === 'activities' ? ' active' : ''; ?>">
             🧘 Activities (<?php echo esc_html( $count_activities ); ?>)
@@ -80,10 +90,6 @@ radm_portal_header( $titles[ $section ][0], $titles[ $section ][1] );
         <a href="<?php echo esc_url( admin_url( 'admin.php?page=radm-pages&section=events' ) ); ?>"
            class="radm-tab<?php echo $section === 'events' ? ' active' : ''; ?>">
             📅 Events (<?php echo esc_html( $count_events ); ?>)
-        </a>
-        <a href="<?php echo esc_url( admin_url( 'admin.php?page=radm-pages&section=news' ) ); ?>"
-           class="radm-tab<?php echo $section === 'news' ? ' active' : ''; ?>">
-            📰 News &amp; Updates (<?php echo esc_html( $count_news ); ?>)
         </a>
         <a href="<?php echo esc_url( admin_url( 'admin.php?page=radm-pages&section=faqs' ) ); ?>"
            class="radm-tab<?php echo $section === 'faqs' ? ' active' : ''; ?>">
@@ -99,6 +105,7 @@ radm_portal_header( $titles[ $section ][0], $titles[ $section ][1] );
         </a>
     </div>
 </div>
+<?php endif; ?>
 
 <?php if ( $section === 'centers' ) : ?>
 <!-- ══════════════════════════════════════════════════════════════════════════
@@ -441,7 +448,7 @@ $categories = get_terms( [
                         $dur     = get_post_meta( $aid, 'duration_text', true ) ?: ( get_post_meta( $aid, 'duration', true ) ?: '60 Mins' );
                         $freq    = get_post_meta( $aid, 'frequency_text', true ) ?: ( get_post_meta( $aid, 'frequency', true ) ?: 'Weekly Schedule' );
                         $elig    = get_post_meta( $aid, 'eligibility_text', true ) ?: ( get_post_meta( $aid, 'eligibility', true ) ?: 'All Age Groups' );
-                        $centers = get_post_meta( $aid, 'centers_text', true ) ?: '';
+                        $centers = get_post_meta( $aid, 'centers_text', true ) ?: ( get_post_meta( $aid, 'centers', true ) ?: '' );
                         $reg_open_meta = get_post_meta( $aid, '_ry_registration_open', true );
                         $is_reg_open   = ( $reg_open_meta === '' || $reg_open_meta === false || $reg_open_meta === '1' || $reg_open_meta === 1 );
                         $content = get_the_content();
@@ -590,7 +597,7 @@ $categories = get_terms( [
      ══════════════════════════════════════════════════════════════════════════ -->
 <?php
 $event_query = new WP_Query( [
-    'post_type'      => 'event',
+    'post_type'      => [ 'event', 'rs_event' ],
     'posts_per_page' => -1,
     'post_status'    => [ 'publish', 'draft' ],
     'orderby'        => 'date',
@@ -643,10 +650,31 @@ $event_query = new WP_Query( [
                         $event_query->the_post();
                         $eid     = get_the_ID();
                         $title   = get_the_title();
-                        $date    = get_post_meta( $eid, '_ry_event_date', true ) ?: get_the_date( 'Y-m-d' );
-                        $start   = get_post_meta( $eid, '_ry_start_time', true ) ?: '06:00';
-                        $end     = get_post_meta( $eid, '_ry_end_time', true ) ?: '08:00';
-                        $venue    = get_post_meta( $eid, '_ry_venue', true ) ?: 'Rashtrotthana Central';
+                        $date    = get_post_meta( $eid, '_ry_event_date', true ) ?: ( get_post_meta( $eid, 'event_date', true ) ?: get_the_date( 'Y-m-d' ) );
+                        if ( preg_match( '/^(\d{4})(\d{2})(\d{2})$/', (string) $date, $dm ) ) {
+                            $date = $dm[1] . '-' . $dm[2] . '-' . $dm[3];
+                        }
+                        $start   = get_post_meta( $eid, '_ry_start_time', true );
+                        $end     = get_post_meta( $eid, '_ry_end_time', true );
+                        if ( ! $start || ! $end ) {
+                            $parsed_range = radm_parse_event_time_range( (string) get_post_meta( $eid, 'event_time', true ) );
+                            if ( ! $start && ! empty( $parsed_range['start'] ) ) {
+                                $start = $parsed_range['start'];
+                            }
+                            if ( ! $end && ! empty( $parsed_range['end'] ) ) {
+                                $end = $parsed_range['end'];
+                            }
+                        }
+                        $start   = $start ?: '06:00';
+                        $end     = $end ?: '08:00';
+                        $venue_obj_id = (int) get_post_meta( $eid, 'event_venue', true );
+                        $venue   = get_post_meta( $eid, '_ry_event_venue', true )
+                            ?: ( get_post_meta( $eid, '_ry_venue', true )
+                            ?: ( get_post_meta( $eid, 'event_venue_custom', true )
+                            ?: ( $venue_obj_id ? get_the_title( $venue_obj_id ) : 'Rashtrotthana Central' ) ) );
+                        $category = get_post_meta( $eid, '_ry_event_category', true ) ?: ( get_post_meta( $eid, 'event_category', true ) ?: 'Special Event' );
+                        $mode     = get_post_meta( $eid, '_ry_event_mode', true ) ?: ( get_post_meta( $eid, 'event_mode', true ) ?: 'In-Person' );
+                        $fee      = get_post_meta( $eid, '_ry_event_fee', true ) ?: ( get_post_meta( $eid, 'event_fee', true ) ?: 'Free' );
                         $reg_open = get_post_meta( $eid, '_ry_registration_open', true );
                         $reg_cfg  = radm_get_event_registration_settings( $eid );
                         $reg_type = $reg_cfg['registration_type'];
@@ -701,6 +729,9 @@ $event_query = new WP_Query( [
                                         'start_time'        => $start,
                                         'end_time'          => $end,
                                         'venue'             => $venue,
+                                        'category'          => $category,
+                                        'mode'              => $mode,
+                                        'fee'               => $fee,
                                         'registration_open' => ( $reg_open === '0' || $reg_open === 0 ) ? 0 : 1,
                                         'registration_type' => $reg_type,
                                         'registration_link' => $reg_link ?: '',
@@ -733,8 +764,14 @@ $event_query = new WP_Query( [
                 <?php
                     endwhile;
                     wp_reset_postdata();
-                endif;
+                else :
                 ?>
+                <tr>
+                    <td colspan="8" style="text-align:center; padding:36px; color:var(--radm-text-muted);">
+                        No events found in database. Click <strong>+ Create New Event</strong> to create one.
+                    </td>
+                </tr>
+                <?php endif; ?>
             </tbody>
         </table>
     </div>
@@ -864,8 +901,14 @@ $news_query = new WP_Query( [
                 <?php
                     endwhile;
                     wp_reset_postdata();
-                endif;
+                else :
                 ?>
+                <tr>
+                    <td colspan="7" style="text-align:center; padding:36px; color:var(--radm-text-muted);">
+                        No news articles found. Click <strong>+ Add New Article</strong> to publish one.
+                    </td>
+                </tr>
+                <?php endif; ?>
             </tbody>
         </table>
     </div>
@@ -877,7 +920,7 @@ $news_query = new WP_Query( [
      ══════════════════════════════════════════════════════════════════════════ -->
 <?php
 $faq_query = new WP_Query( [
-    'post_type'      => 'faq',
+    'post_type'      => [ 'faq', 'rs_faq' ],
     'posts_per_page' => -1,
     'post_status'    => [ 'publish', 'draft' ],
     'orderby'        => [ 'menu_order' => 'ASC', 'date' => 'DESC' ],
@@ -1001,15 +1044,30 @@ $inq_query = new WP_Query( [
     'orderby'        => 'date',
     'order'          => 'DESC',
     'meta_query'     => [
-        'relation' => 'OR',
+        'relation' => 'AND',
         [
-            'key'     => '_rs_activity',
-            'compare' => 'NOT EXISTS',
+            'relation' => 'OR',
+            [
+                'key'     => '_rs_activity',
+                'compare' => 'NOT EXISTS',
+            ],
+            [
+                'key'     => '_rs_activity',
+                'value'   => '',
+                'compare' => '=',
+            ],
         ],
         [
-            'key'     => '_rs_activity',
-            'value'   => '',
-            'compare' => '=',
+            'relation' => 'OR',
+            [
+                'key'     => '_rs_event_id',
+                'compare' => 'NOT EXISTS',
+            ],
+            [
+                'key'     => '_rs_event_id',
+                'value'   => '',
+                'compare' => '=',
+            ],
         ],
     ],
 ] );
@@ -1175,6 +1233,17 @@ $act_inq_query = new WP_Query( [
     'order'          => 'DESC',
     'meta_query'     => $act_meta_query,
 ] );
+$act_inq_posts = array_values( array_filter( $act_inq_query->posts, function ( $p ) {
+    $ev_id  = (int) get_post_meta( $p->ID, '_rs_event_id', true );
+    $ac_id  = (int) get_post_meta( $p->ID, '_rs_activity_id', true );
+    if ( $ev_id > 0 && ! in_array( get_post_status( $ev_id ), [ 'publish', 'draft' ], true ) ) {
+        return false;
+    }
+    if ( $ac_id > 0 && ! in_array( get_post_status( $ac_id ), [ 'publish', 'draft' ], true ) ) {
+        return false;
+    }
+    return true;
+} ) );
 ?>
 
 <div class="radm-card">
@@ -1220,7 +1289,7 @@ $act_inq_query = new WP_Query( [
             <?php endif; ?>
         </div>
 
-        <span class="radm-count-label"><strong><?php echo esc_html( $act_inq_query->found_posts ); ?></strong> Registrations</span>
+        <span class="radm-count-label"><strong><?php echo esc_html( count( $act_inq_posts ) ); ?></strong> Registrations</span>
     </div>
 
     <div class="radm-table-wrap">
@@ -1240,19 +1309,18 @@ $act_inq_query = new WP_Query( [
             </thead>
             <tbody>
                 <?php
-                if ( $act_inq_query->have_posts() ) :
+                if ( ! empty( $act_inq_posts ) ) :
                     $idx = 1;
-                    while ( $act_inq_query->have_posts() ) :
-                        $act_inq_query->the_post();
-                        $aid     = get_the_ID();
-                        $date    = get_the_date( 'M d, Y H:i' );
-                        $s_name  = get_post_meta( $aid, '_rs_student_name', true ) ?: ( get_post_meta( $aid, 'inquiry_name', true ) ?: get_the_title() );
+                    foreach ( $act_inq_posts as $act_inq_post ) :
+                        $aid     = $act_inq_post->ID;
+                        $date    = get_the_date( 'M d, Y H:i', $aid );
+                        $s_name  = get_post_meta( $aid, '_rs_student_name', true ) ?: ( get_post_meta( $aid, 'inquiry_name', true ) ?: $act_inq_post->post_title );
                         $s_phone = get_post_meta( $aid, '_rs_student_phone', true ) ?: get_post_meta( $aid, 'inquiry_phone', true );
                         $s_email = get_post_meta( $aid, '_rs_student_email', true ) ?: get_post_meta( $aid, 'inquiry_email', true );
                         $s_act   = get_post_meta( $aid, '_rs_activity', true ) ?: ( get_post_meta( $aid, '_rs_event_title', true ) ?: 'Program Enrollment' );
                         $s_cen   = get_post_meta( $aid, '_rs_center', true ) ?: 'All Centers';
                         $s_time  = get_post_meta( $aid, '_rs_timing', true ) ?: 'Flexible';
-                        $content = get_the_content();
+                        $content = $act_inq_post->post_content;
                 ?>
                 <tr class="radm-actinq-row" 
                     data-title="<?php echo esc_attr( strtolower( $s_name . ' ' . $s_phone . ' ' . $s_email . ' ' . $s_act . ' ' . $s_cen ) ); ?>"
@@ -1312,8 +1380,7 @@ $act_inq_query = new WP_Query( [
                     </td>
                 </tr>
                 <?php
-                    endwhile;
-                    wp_reset_postdata();
+                    endforeach;
                 else :
                 ?>
                 <tr>
@@ -1790,6 +1857,32 @@ $act_inq_query = new WP_Query( [
                     <div class="radm-form-group">
                         <label class="radm-label" for="event-end">End Time (AM/PM)</label>
                         <?php radm_render_time_picker_12h( 'event-end', 'end_time', '8:00 AM', false ); ?>
+                    </div>
+                </div>
+
+                <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:14px;">
+                    <div class="radm-form-group">
+                        <label class="radm-label" for="event-category">Category</label>
+                        <select id="event-category" name="event_category" class="radm-select">
+                            <option value="Special Event">Special Event</option>
+                            <option value="Workshop">Workshop</option>
+                            <option value="Wellness">Wellness</option>
+                            <option value="Children">Children</option>
+                            <option value="Achievement">Achievement</option>
+                            <option value="Community">Community</option>
+                        </select>
+                    </div>
+                    <div class="radm-form-group">
+                        <label class="radm-label" for="event-mode">Mode</label>
+                        <select id="event-mode" name="event_mode" class="radm-select">
+                            <option value="In-Person">In-Person</option>
+                            <option value="Online">Online</option>
+                            <option value="Hybrid Mode">Hybrid Mode</option>
+                        </select>
+                    </div>
+                    <div class="radm-form-group">
+                        <label class="radm-label" for="event-fee">Fee / Entry</label>
+                        <input type="text" id="event-fee" name="event_fee" class="radm-input" placeholder="e.g. Free &amp; Open for All" value="Free" />
                     </div>
                 </div>
 
@@ -3097,6 +3190,12 @@ $act_inq_query = new WP_Query( [
         if (venueSel) venueSel.selectedIndex = 0;
         var venueInput = document.getElementById('event-venue');
         if (venueInput) { venueInput.value = ''; venueInput.style.display = 'none'; }
+        var catEl = document.getElementById('event-category');
+        if (catEl) catEl.value = 'Special Event';
+        var modeEl = document.getElementById('event-mode');
+        if (modeEl) modeEl.value = 'In-Person';
+        var feeEl = document.getElementById('event-fee');
+        if (feeEl) feeEl.value = 'Free';
         if (typeof window.radmSetTimePicker12h === 'function') {
             window.radmSetTimePicker12h('event-start', '6:00 AM');
             window.radmSetTimePicker12h('event-end', '8:00 AM');
@@ -3185,6 +3284,12 @@ $act_inq_query = new WP_Query( [
         window.radmSyncContentEventRegType();
         var descEl = document.getElementById('event-desc');
         if (descEl) descEl.value = data.content || '';
+        var catEl = document.getElementById('event-category');
+        if (catEl && data.category) catEl.value = data.category;
+        var modeEl = document.getElementById('event-mode');
+        if (modeEl && data.mode) modeEl.value = data.mode;
+        var feeEl = document.getElementById('event-fee');
+        if (feeEl) feeEl.value = data.fee || 'Free';
         var imgUrlEl = document.getElementById('event-image-url');
         if (imgUrlEl) imgUrlEl.value = data.image_url || '';
         var attEl = document.getElementById('event-attachment-id');

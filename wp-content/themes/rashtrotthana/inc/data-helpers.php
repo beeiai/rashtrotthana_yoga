@@ -418,12 +418,6 @@ function rs_get_centers( $zone_slug = '' ) {
             'linktree_url' => $lt_url,
         );
     }
-    if ( empty( $centers ) ) {
-        require get_template_directory() . '/data/centers-data.php';
-        if ( ! empty( $centers_dataset ) ) {
-            return $centers_dataset;
-        }
-    }
     return $centers;
 }
 
@@ -443,8 +437,7 @@ function rs_get_faqs() {
         'post_type'      => array( 'faq', 'rs_faq' ),
         'posts_per_page' => -1,
         'post_status'    => 'publish',
-        'orderby'        => 'ID',
-        'order'          => 'ASC',
+        'orderby'        => array( 'menu_order' => 'ASC', 'date' => 'DESC' ),
     ) );
     $faqs = array();
     foreach ( $posts as $p ) {
@@ -452,10 +445,6 @@ function rs_get_faqs() {
             'q' => $p->post_title,
             'a' => trim( strip_tags( $p->post_content ) )
         );
-    }
-    if ( empty( $faqs ) ) {
-        require get_template_directory() . '/data/contact-data.php';
-        return ! empty( $faqs_dataset ) ? $faqs_dataset : array();
     }
     return $faqs;
 }
@@ -583,20 +572,6 @@ function rs_get_activity_categories() {
                 'eligibility'       => $eligibility,
                 'registration_open' => $is_reg_open,
             );
-        }
-
-        if ( empty( $cat_data['items'] ) ) {
-            static $fallback_cats = null;
-            if ( $fallback_cats === null ) {
-                require get_template_directory() . '/data/activities-data.php';
-                $fallback_cats = isset( $activity_categories ) ? $activity_categories : array();
-            }
-            foreach ( $fallback_cats as $fc ) {
-                if ( ( isset( $fc['slug'] ) && $fc['slug'] === $slug ) && ! empty( $fc['items'] ) ) {
-                    $cat_data['items'] = $fc['items'];
-                    break;
-                }
-            }
         }
 
         $categories[] = $cat_data;
@@ -857,18 +832,24 @@ function rs_get_events( $type = '' ) {
         }
         $ts = strtotime($date_iso);
         
-        $time = get_field('event_time', $p->ID);
-        if (!$time) {
-            $start = rs_format_time_12h(get_post_meta($p->ID, '_ry_start_time', true));
-            $end = rs_format_time_12h(get_post_meta($p->ID, '_ry_end_time', true));
-            $time = ($start && $end) ? "$start – $end" : "6:00 AM – 9:00 AM";
+        $start_raw = get_post_meta($p->ID, '_ry_start_time', true);
+        $end_raw   = get_post_meta($p->ID, '_ry_end_time', true);
+        $start     = rs_format_time_12h($start_raw);
+        $end       = rs_format_time_12h($end_raw);
+        if ($start && $end) {
+            $time = "$start – $end";
+        } else {
+            $time = get_field('event_time', $p->ID) ?: ($start ?: "6:00 AM – 8:00 AM");
         }
         
         $img = get_the_post_thumbnail_url($p->ID, 'large') ?: get_post_meta($p->ID, '_ry_image_url', true);
         if (!$img) $img = get_template_directory_uri() . '/assets/images/client/18-01-25-suggi-sambhrama-kolata-in-rysri-kg-nagar-1-.jpg';
         
         $venue_obj = get_field('event_venue', $p->ID);
-        $venue = $venue_obj ? $venue_obj->post_title : (get_field('event_venue_custom', $p->ID) ?: (get_post_meta($p->ID, '_ry_event_venue', true) ?: 'Rashtrotthana Center'));
+        $venue = get_post_meta($p->ID, '_ry_event_venue', true)
+            ?: (get_post_meta($p->ID, '_ry_venue', true)
+            ?: (get_field('event_venue_custom', $p->ID)
+            ?: ($venue_obj ? $venue_obj->post_title : 'Rashtrotthana Center')));
 
         // Compare using midnight to ensure today's events are not marked past
         $today_midnight = strtotime(current_time('Y-m-d 00:00:00'));
@@ -931,13 +912,10 @@ function rs_get_events( $type = '' ) {
             'registration_link' => $reg_link,
         );
     }
-    
-    if ( empty( $events ) ) {
-        require get_template_directory() . '/data/events-data.php';
-        if ( ! empty( $events_dataset ) ) {
-            return $events_dataset;
-        }
-    }
+
+    usort( $events, function( $a, $b ) {
+        return strcmp( (string) ( $a['date_iso'] ?? '' ), (string) ( $b['date_iso'] ?? '' ) );
+    } );
 
     return $events;
 }
@@ -1118,44 +1096,29 @@ function rs_get_gallery_albums() {
  * Retrieve homepage gallery images strictly from WordPress Media Library
  */
 function rs_get_home_gallery_images( $limit = 12 ) {
-    $args = array(
-        'post_type'      => 'attachment',
-        'post_mime_type' => 'image',
-        'post_status'    => 'inherit',
-        'posts_per_page' => 50,
-        'orderby'        => 'date',
-        'order'          => 'DESC',
-    );
-    $attachments = get_posts( $args );
-    $gallery = array();
+    $gallery   = array();
+    $seen_urls = array();
 
-    foreach ( $attachments as $att ) {
-        $file = get_attached_file( $att->ID );
-        // Verify attachment file actually exists on disk
-        if ( ! $file || ! file_exists( $file ) ) {
-            continue;
-        }
-
-        // Filter out hero slides, logos, or founder portrait
-        $slug = $att->post_name;
-        if ( stripos( $slug, 'hero' ) !== false || stripos( $slug, 'founder' ) !== false || stripos( $slug, 'logo' ) !== false ) {
-            continue;
-        }
-
-        $img_url = wp_get_attachment_image_url( $att->ID, 'large' ) ?: wp_get_attachment_url( $att->ID );
-        if ( ! $img_url ) {
-            continue;
-        }
-
-        $gallery[] = array(
-            'id'    => $att->ID,
-            'title' => $att->post_title,
-            'url'   => $img_url,
-            'link'  => home_url( '/gallery/' ),
-        );
-
-        if ( count( $gallery ) >= $limit ) {
-            break;
+    if ( function_exists( 'rs_get_gallery_albums' ) ) {
+        $albums = rs_get_gallery_albums();
+        foreach ( $albums as $album ) {
+            $photos = isset( $album['photos'] ) && is_array( $album['photos'] ) ? $album['photos'] : array();
+            foreach ( $photos as $photo ) {
+                $url = isset( $photo['url'] ) ? trim( (string) $photo['url'] ) : '';
+                if ( ! $url || isset( $seen_urls[ $url ] ) ) {
+                    continue;
+                }
+                $seen_urls[ $url ] = true;
+                $gallery[] = array(
+                    'id'    => isset( $photo['id'] ) ? (int) $photo['id'] : 0,
+                    'title' => ! empty( $photo['title'] ) ? $photo['title'] : ( $album['title'] ?? 'Gallery Photo' ),
+                    'url'   => $url,
+                    'link'  => home_url( '/gallery/' ),
+                );
+                if ( count( $gallery ) >= $limit ) {
+                    return $gallery;
+                }
+            }
         }
     }
 

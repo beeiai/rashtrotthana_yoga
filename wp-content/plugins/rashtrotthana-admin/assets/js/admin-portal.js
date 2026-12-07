@@ -2763,14 +2763,6 @@
         var uaSaveBtn       = document.getElementById( 'radm-ua-modal-save-btn' );
         var uaSaveText      = document.getElementById( 'radm-ua-save-text' );
 
-        // Tag Multi-Select Elements
-        var uaTagBox        = document.getElementById( 'radm-ua-mods-tags-container' );
-        var uaTagDropdown   = document.getElementById( 'radm-ua-mods-dropdown' );
-        var uaTagSearch     = document.getElementById( 'radm-ua-mods-search' );
-        var uaSelectAllBtn  = document.getElementById( 'radm-ua-select-all-mods' );
-        var uaClearAllBtn   = document.getElementById( 'radm-ua-clear-all-mods' );
-        var uaModCheckboxes = document.querySelectorAll( 'input[name="radm_ua_mod_check"]' );
-
         // Center Restrictions Elements
         var uaCenterToggle  = document.getElementById( 'radm-ua-restrict-center-toggle' );
         var uaCentersWrap   = document.getElementById( 'radm-ua-centers-wrapper' );
@@ -2782,13 +2774,175 @@
         var cuCloseBtn      = document.getElementById( 'radm-create-user-close' );
         var cuCancelBtn     = document.getElementById( 'radm-create-user-cancel' );
         var cuForm          = document.getElementById( 'radm-create-user-form' );
+        var cuRoleSelect    = document.getElementById( 'radm-cu-role' );
+        var cuCenterToggle  = document.getElementById( 'radm-cu-restrict-center-toggle' );
+        var cuCentersWrap   = document.getElementById( 'radm-cu-centers-wrapper' );
+        var cuCenterChecks  = document.querySelectorAll( 'input[name="radm_cu_center_check"]' );
 
         // Local state
         var allUsersList    = [];
         var allModulesMap   = {};
+        var assignableMap   = {};
         var allRolesMap     = {};
         var customRolesMap  = {};
-        var selectedModules = [];
+
+        function getRoleAssignableDefaults( roleKey ) {
+            var roleInfo = allRolesMap && allRolesMap[ roleKey ] ? allRolesMap[ roleKey ] : null;
+            if ( roleKey === 'administrator' ) {
+                return Object.keys( assignableMap );
+            }
+            if ( roleInfo && Array.isArray( roleInfo.assignable_modules ) ) {
+                return roleInfo.assignable_modules.slice();
+            }
+            if ( roleKey === 'radm_admin' ) {
+                return [ 'dashboard', 'registrations_forms', 'gallery', 'whatsapp', 'pages', 'news', 'centers' ];
+            }
+            if ( roleKey === 'radm_gallery' ) {
+                return [ 'dashboard', 'gallery' ];
+            }
+            if ( roleKey === 'radm_center_admin' ) {
+                return [ 'dashboard', 'registrations_forms' ];
+            }
+            return [ 'dashboard' ];
+        }
+
+        function createModuleMultiSelect( cfg ) {
+            var state       = [];
+            var wrapEl      = document.getElementById( cfg.wrapId );
+            var boxEl       = document.getElementById( cfg.boxId );
+            var dropdownEl  = document.getElementById( cfg.dropdownId );
+            var searchEl    = document.getElementById( cfg.searchId );
+            var selectAllEl = document.getElementById( cfg.selectAllId );
+            var clearAllEl  = document.getElementById( cfg.clearAllId );
+            var checkboxes  = document.querySelectorAll( 'input[name="' + cfg.checkboxName + '"]' );
+
+            function render() {
+                if ( !boxEl ) return;
+                boxEl.innerHTML = '';
+                if ( !state.length ) {
+                    boxEl.innerHTML = '<span class="radm-tag-placeholder">Select modules (tick to allow, untick to block)...</span>';
+                } else {
+                    state.forEach( function ( key ) {
+                        var label = ( assignableMap[ key ] && assignableMap[ key ].label )
+                            || ( allModulesMap[ key ] && allModulesMap[ key ].label )
+                            || key;
+                        var tag = document.createElement( 'span' );
+                        tag.className = 'radm-tag-pill';
+                        tag.dataset.key = key;
+                        tag.innerHTML = esc( label ) + '<button type="button" class="radm-tag-remove-btn" title="Remove">&times;</button>';
+                        boxEl.appendChild( tag );
+                    } );
+                }
+                checkboxes.forEach( function ( cb ) {
+                    cb.checked = ( state.indexOf( cb.value ) !== -1 );
+                } );
+            }
+
+            function toggle( show ) {
+                if ( !dropdownEl ) return;
+                if ( typeof show === 'boolean' ) {
+                    dropdownEl.style.display = show ? 'block' : 'none';
+                } else {
+                    var isHidden = ( dropdownEl.style.display === 'none' || !dropdownEl.style.display );
+                    dropdownEl.style.display = isHidden ? 'block' : 'none';
+                }
+                if ( boxEl ) {
+                    if ( dropdownEl.style.display === 'block' ) {
+                        boxEl.classList.add( 'is-focused' );
+                        if ( searchEl ) searchEl.focus();
+                    } else {
+                        boxEl.classList.remove( 'is-focused' );
+                    }
+                }
+            }
+
+            if ( boxEl ) {
+                boxEl.addEventListener( 'click', function ( e ) {
+                    var removeBtn = e.target.closest( '.radm-tag-remove-btn' );
+                    if ( removeBtn ) {
+                        e.stopPropagation();
+                        var pill = removeBtn.closest( '.radm-tag-pill' );
+                        if ( pill && pill.dataset.key ) {
+                            var k = pill.dataset.key;
+                            state = state.filter( function ( m ) { return m !== k; } );
+                            render();
+                        }
+                        return;
+                    }
+                    toggle();
+                } );
+            }
+
+            document.addEventListener( 'click', function ( e ) {
+                if ( wrapEl && !e.target.closest( '#' + cfg.wrapId ) ) {
+                    toggle( false );
+                }
+            } );
+
+            checkboxes.forEach( function ( cb ) {
+                cb.addEventListener( 'change', function () {
+                    var val = this.value;
+                    if ( this.checked ) {
+                        if ( state.indexOf( val ) === -1 ) state.push( val );
+                    } else {
+                        state = state.filter( function ( m ) { return m !== val; } );
+                    }
+                    render();
+                } );
+            } );
+
+            if ( searchEl ) {
+                searchEl.addEventListener( 'input', function () {
+                    var sq = this.value.trim().toLowerCase();
+                    dropdownEl.querySelectorAll( '.radm-tag-opt-row' ).forEach( function ( row ) {
+                        var title = row.querySelector( '.radm-tag-opt-title' );
+                        var text = title ? title.textContent.toLowerCase() : '';
+                        row.style.display = ( !sq || text.indexOf( sq ) !== -1 ) ? 'flex' : 'none';
+                    } );
+                } );
+            }
+
+            if ( selectAllEl ) {
+                selectAllEl.addEventListener( 'click', function () {
+                    state = Object.keys( assignableMap );
+                    render();
+                } );
+            }
+
+            if ( clearAllEl ) {
+                clearAllEl.addEventListener( 'click', function () {
+                    state = [];
+                    render();
+                } );
+            }
+
+            return {
+                getSelected: function () { return state.slice(); },
+                setSelected: function ( list ) { state = Array.isArray( list ) ? list.slice() : []; render(); },
+                close: function () { toggle( false ); },
+                render: render,
+            };
+        }
+
+        var uaModPicker = createModuleMultiSelect( {
+            wrapId:       'radm-ua-mods-multiselect',
+            boxId:        'radm-ua-mods-tags-container',
+            dropdownId:   'radm-ua-mods-dropdown',
+            searchId:     'radm-ua-mods-search',
+            selectAllId:  'radm-ua-select-all-mods',
+            clearAllId:   'radm-ua-clear-all-mods',
+            checkboxName: 'radm_ua_mod_check',
+        } );
+
+        var cuModPicker = createModuleMultiSelect( {
+            wrapId:       'radm-cu-mods-multiselect',
+            boxId:        'radm-cu-mods-tags-container',
+            dropdownId:   'radm-cu-mods-dropdown',
+            searchId:     'radm-cu-mods-search',
+            selectAllId:  'radm-cu-select-all-mods',
+            clearAllId:   'radm-cu-clear-all-mods',
+            checkboxName: 'radm_cu_mod_check',
+        } );
 
         function syncRoleDropdowns() {
             var roleKeys = Object.keys( allRolesMap );
@@ -2805,7 +2959,7 @@
             }
 
             var cuRoleSelect = document.getElementById( 'radm-cu-role' );
-            if ( cuRoleSelect ) {
+            if ( cuRoleSelect && cuRoleSelect.tagName === 'SELECT' ) {
                 var curCuVal = cuRoleSelect.value || 'radm_admin';
                 var cuOptHtml = '';
                 roleKeys.forEach( function ( rk ) {
@@ -2840,6 +2994,7 @@
 
                 allUsersList   = res.data.users || [];
                 allModulesMap  = res.data.all_modules || {};
+                assignableMap  = res.data.assignable_modules || {};
                 allRolesMap    = res.data.all_roles || {};
                 customRolesMap = res.data.custom_roles || {};
                 syncRoleDropdowns();
@@ -2942,160 +3097,48 @@
         if ( rolesUsersSearch ) rolesUsersSearch.addEventListener( 'input', renderUsersTable );
         if ( rolesRoleFilter  ) rolesRoleFilter.addEventListener( 'change', renderUsersTable );
 
-        // ── Tag Multi-Select Box Rendering ──────────────────────────────
-        function renderTagsBox() {
-            if ( !uaTagBox ) return;
-            uaTagBox.innerHTML = '';
-
-            if ( !selectedModules.length ) {
-                uaTagBox.innerHTML = '<span class="radm-tag-placeholder">Click to select accessible modules...</span>';
-            } else {
-                selectedModules.forEach( function ( key ) {
-                    var label = allModulesMap[ key ] ? allModulesMap[ key ].label : key;
-                    var tag = document.createElement( 'span' );
-                    tag.className = 'radm-tag-pill';
-                    tag.dataset.key = key;
-                    tag.innerHTML = esc( label ) + '<button type="button" class="radm-tag-remove-btn" title="Remove">&times;</button>';
-                    uaTagBox.appendChild( tag );
-                } );
-            }
-
-            // Sync Checkboxes in dropdown
-            if ( uaModCheckboxes ) {
-                uaModCheckboxes.forEach( function ( cb ) {
-                    cb.checked = ( selectedModules.indexOf( cb.value ) !== -1 );
-                } );
-            }
-        }
-
-        function toggleTagDropdown( show ) {
-            if ( !uaTagDropdown ) return;
-            if ( typeof show === 'boolean' ) {
-                uaTagDropdown.style.display = show ? 'block' : 'none';
-            } else {
-                var isHidden = ( uaTagDropdown.style.display === 'none' || !uaTagDropdown.style.display );
-                uaTagDropdown.style.display = isHidden ? 'block' : 'none';
-            }
-            if ( uaTagBox ) {
-                if ( uaTagDropdown.style.display === 'block' ) {
-                    uaTagBox.classList.add( 'is-focused' );
-                    if ( uaTagSearch ) uaTagSearch.focus();
-                } else {
-                    uaTagBox.classList.remove( 'is-focused' );
-                }
-            }
-        }
-
-        if ( uaTagBox ) {
-            uaTagBox.addEventListener( 'click', function ( e ) {
-                // If clicked on remove cross
-                var removeBtn = e.target.closest( '.radm-tag-remove-btn' );
-                if ( removeBtn ) {
-                    e.stopPropagation();
-                    var pill = removeBtn.closest( '.radm-tag-pill' );
-                    if ( pill && pill.dataset.key ) {
-                        var k = pill.dataset.key;
-                        selectedModules = selectedModules.filter( function ( m ) { return m !== k; } );
-                        renderTagsBox();
-                    }
-                    return;
-                }
-                toggleTagDropdown();
-            } );
-        }
-
-        // Close dropdown when clicking outside
-        document.addEventListener( 'click', function ( e ) {
-            if ( !e.target.closest( '#radm-ua-mods-multiselect' ) ) {
-                toggleTagDropdown( false );
-            }
-        } );
-
-        // Module Checkbox change
-        if ( uaModCheckboxes ) {
-            uaModCheckboxes.forEach( function ( cb ) {
-                cb.addEventListener( 'change', function () {
-                    var val = this.value;
-                    if ( this.checked ) {
-                        if ( selectedModules.indexOf( val ) === -1 ) selectedModules.push( val );
-                    } else {
-                        selectedModules = selectedModules.filter( function ( m ) { return m !== val; } );
-                    }
-                    renderTagsBox();
-                } );
-            } );
-        }
-
-        // Filter modules in dropdown
-        if ( uaTagSearch ) {
-            uaTagSearch.addEventListener( 'input', function () {
-                var sq = this.value.trim().toLowerCase();
-                var rows = document.querySelectorAll( '.radm-tag-opt-row' );
-                rows.forEach( function ( row ) {
-                    var title = row.querySelector( '.radm-tag-opt-title' );
-                    var text = title ? title.textContent.toLowerCase() : '';
-                    row.style.display = ( !sq || text.indexOf( sq ) !== -1 ) ? 'flex' : 'none';
-                } );
-            } );
-        }
-
-        // Select All & Clear All Modules
-        if ( uaSelectAllBtn ) {
-            uaSelectAllBtn.addEventListener( 'click', function () {
-                selectedModules = Object.keys( allModulesMap );
-                renderTagsBox();
-            } );
-        }
-
-        if ( uaClearAllBtn ) {
-            uaClearAllBtn.addEventListener( 'click', function () {
-                selectedModules = [];
-                renderTagsBox();
-            } );
-        }
-
         // Role change auto-defaults (dynamic across system and custom roles)
+        function applyRoleDefaults( roleKey, picker, centerToggle, centersWrap, centerChecks ) {
+            var roleInfo = allRolesMap && allRolesMap[ roleKey ] ? allRolesMap[ roleKey ] : null;
+            picker.setSelected( getRoleAssignableDefaults( roleKey ) );
+            if ( centerToggle ) {
+                centerToggle.checked = roleKey === 'administrator' ? false : !!( roleInfo && roleInfo.restrict_center );
+            }
+            if ( centerChecks ) {
+                var roleCenters = ( roleInfo && Array.isArray( roleInfo.centers ) ) ? roleInfo.centers : [];
+                centerChecks.forEach( function ( ccb ) {
+                    ccb.checked = ( roleKey !== 'administrator' ) && roleCenters.indexOf( ccb.value ) !== -1;
+                } );
+            }
+            if ( centersWrap && centerToggle ) {
+                centersWrap.style.display = centerToggle.checked ? 'block' : 'none';
+            }
+        }
+
         if ( uaRoleSelect ) {
             uaRoleSelect.addEventListener( 'change', function () {
-                var r = this.value;
-                var roleInfo = allRolesMap && allRolesMap[ r ] ? allRolesMap[ r ] : null;
-                if ( r === 'administrator' ) {
-                    selectedModules = Object.keys( allModulesMap );
-                    if ( uaCenterToggle ) uaCenterToggle.checked = false;
-                } else if ( roleInfo && Array.isArray( roleInfo.modules ) ) {
-                    selectedModules = roleInfo.modules.slice();
-                    if ( uaCenterToggle ) uaCenterToggle.checked = !!roleInfo.restrict_center;
-                    if ( uaCenterChecks ) {
-                        var roleCenters = Array.isArray( roleInfo.centers ) ? roleInfo.centers : [];
-                        uaCenterChecks.forEach( function ( ccb ) {
-                            ccb.checked = roleCenters.indexOf( ccb.value ) !== -1;
-                        } );
-                    }
-                } else if ( r === 'radm_admin' ) {
-                    selectedModules = [ 'dashboard', 'registrations', 'gallery', 'form-groups', 'whatsapp' ];
-                    if ( uaCenterToggle ) uaCenterToggle.checked = false;
-                } else if ( r === 'radm_gallery' ) {
-                    selectedModules = [ 'dashboard', 'gallery' ];
-                    if ( uaCenterToggle ) uaCenterToggle.checked = false;
-                } else if ( r === 'radm_center_admin' ) {
-                    selectedModules = [ 'dashboard', 'registrations', 'form-groups' ];
-                    if ( uaCenterToggle ) uaCenterToggle.checked = true;
-                } else {
-                    selectedModules = [ 'dashboard' ];
-                    if ( uaCenterToggle ) uaCenterToggle.checked = false;
-                }
-                renderTagsBox();
-                if ( uaCentersWrap && uaCenterToggle ) {
-                    uaCentersWrap.style.display = uaCenterToggle.checked ? 'block' : 'none';
-                }
+                applyRoleDefaults( this.value, uaModPicker, uaCenterToggle, uaCentersWrap, uaCenterChecks );
             } );
         }
 
-        // Center toggle listener
+        if ( cuRoleSelect && cuRoleSelect.tagName === 'SELECT' ) {
+            cuRoleSelect.addEventListener( 'change', function () {
+                applyRoleDefaults( this.value, cuModPicker, cuCenterToggle, cuCentersWrap, cuCenterChecks );
+            } );
+        }
+
+        // Center toggle listeners
         if ( uaCenterToggle ) {
             uaCenterToggle.addEventListener( 'change', function () {
                 if ( uaCentersWrap ) {
                     uaCentersWrap.style.display = this.checked ? 'block' : 'none';
+                }
+            } );
+        }
+        if ( cuCenterToggle ) {
+            cuCenterToggle.addEventListener( 'change', function () {
+                if ( cuCentersWrap ) {
+                    cuCentersWrap.style.display = this.checked ? 'block' : 'none';
                 }
             } );
         }
@@ -3115,8 +3158,7 @@
                 uaModalDeleteBtn.style.display = user.is_self ? 'none' : 'inline-flex';
             }
 
-            selectedModules = Array.isArray( user.modules ) ? user.modules.slice() : [];
-            renderTagsBox();
+            uaModPicker.setSelected( Array.isArray( user.modules ) ? user.modules : [] );
 
             // Center Restrictions
             var isRestricted = !!user.restrict_center;
@@ -3130,7 +3172,7 @@
                 } );
             }
 
-            toggleTagDropdown( false );
+            uaModPicker.close();
             uaOverlay.setAttribute( 'aria-hidden', 'false' );
             uaOverlay.classList.add( 'radm-modal-open' );
         }
@@ -3139,7 +3181,7 @@
             if ( !uaOverlay ) return;
             uaOverlay.classList.remove( 'radm-modal-open' );
             uaOverlay.setAttribute( 'aria-hidden', 'true' );
-            toggleTagDropdown( false );
+            uaModPicker.close();
         }
 
         if ( uaModalClose ) uaModalClose.addEventListener( 'click', closeUserAccessModal );
@@ -3311,7 +3353,7 @@
                 var payload = {
                     user_id: uid,
                     role: uaRoleSelect ? uaRoleSelect.value : '',
-                    modules: JSON.stringify( selectedModules ),
+                    modules: JSON.stringify( uaModPicker.getSelected() ),
                     restrict_center: ( uaCenterToggle && uaCenterToggle.checked ) ? 1 : 0,
                     centers: JSON.stringify( centers )
                 };
@@ -3342,6 +3384,13 @@
         function openCreateUserModal() {
             if ( !cuOverlay ) return;
             if ( cuForm ) cuForm.reset();
+            cuModPicker.setSelected( [] );
+            if ( cuCenterToggle ) cuCenterToggle.checked = false;
+            if ( cuCentersWrap ) cuCentersWrap.style.display = 'none';
+            if ( cuCenterChecks ) {
+                cuCenterChecks.forEach( function ( ccb ) { ccb.checked = false; } );
+            }
+            cuModPicker.close();
             cuOverlay.setAttribute( 'aria-hidden', 'false' );
             cuOverlay.classList.add( 'radm-modal-open' );
             var nameInput = document.getElementById( 'radm-cu-name' );
@@ -3352,6 +3401,7 @@
             if ( !cuOverlay ) return;
             cuOverlay.classList.remove( 'radm-modal-open' );
             cuOverlay.setAttribute( 'aria-hidden', 'true' );
+            cuModPicker.close();
         }
 
         if ( cuOpenBtn ) cuOpenBtn.addEventListener( 'click', openCreateUserModal );
@@ -3368,12 +3418,27 @@
                 var passEl  = document.getElementById( 'radm-cu-password' );
                 var roleEl  = document.getElementById( 'radm-cu-role' );
 
+                var cuCenters = [];
+                if ( cuCenterChecks ) {
+                    cuCenterChecks.forEach( function ( ccb ) {
+                        if ( ccb.checked ) cuCenters.push( ccb.value );
+                    } );
+                }
+                var cuMods = cuModPicker.getSelected();
+                if ( !cuMods.length && ( !roleEl || roleEl.value !== 'administrator' ) ) {
+                    radmToast( 'Please select at least one accessible module.', 'warning' );
+                    return;
+                }
+
                 var payload = {
-                    name:     nameEl ? nameEl.value.trim() : '',
-                    email:    emailEl ? emailEl.value.trim() : '',
-                    username: userEl ? userEl.value.trim() : '',
-                    password: passEl ? passEl.value : '',
-                    role:     roleEl ? roleEl.value : 'radm_admin',
+                    name:            nameEl ? nameEl.value.trim() : '',
+                    email:           emailEl ? emailEl.value.trim() : '',
+                    username:        userEl ? userEl.value.trim() : '',
+                    password:        passEl ? passEl.value : '',
+                    role:            roleEl ? roleEl.value : 'radm_admin',
+                    modules:         JSON.stringify( cuMods ),
+                    restrict_center: ( cuCenterToggle && cuCenterToggle.checked ) ? 1 : 0,
+                    centers:         JSON.stringify( cuCenters ),
                 };
 
                 if ( /\s/.test( payload.username ) ) {
@@ -3572,12 +3637,15 @@
 
                 // Modules Tags
                 var modTags = '';
+                var rModList = Array.isArray( rInfo.assignable_modules ) ? rInfo.assignable_modules : ( rInfo.modules || [] );
                 if ( rKey === 'administrator' ) {
                     modTags = '<span class="radm-tag-pill" style="background:#f0fdf4;color:#166534;border-color:#bbf7d0;">👑 Full Access (All 8 Modules)</span>';
-                } else if ( rInfo.modules && rInfo.modules.length ) {
+                } else if ( rModList.length ) {
                     modTags = '<div class="radm-module-tags-list">';
-                    rInfo.modules.forEach( function ( mk ) {
-                        var mLabel = allModulesMap[ mk ] ? allModulesMap[ mk ].label : mk;
+                    rModList.forEach( function ( mk ) {
+                        var mLabel = ( assignableMap[ mk ] && assignableMap[ mk ].label )
+                            || ( allModulesMap[ mk ] && allModulesMap[ mk ].label )
+                            || mk;
                         modTags += '<span class="radm-tag-pill radm-tag-pill--sm">' + esc( mLabel ) + '</span>';
                     } );
                     modTags += '</div>';
@@ -3692,7 +3760,7 @@
         }
         if ( crClearAllBtn ) {
             crClearAllBtn.addEventListener( 'click', function () {
-                if ( crModChecks ) crModChecks.forEach( function ( cb ) { cb.checked = ( cb.value === 'dashboard' ); } );
+                if ( crModChecks ) crModChecks.forEach( function ( cb ) { cb.checked = false; } );
             } );
         }
 
@@ -3720,8 +3788,9 @@
                     } );
                 }
 
-                if ( selectedMods.indexOf( 'dashboard' ) === -1 ) {
-                    selectedMods.unshift( 'dashboard' );
+                if ( !selectedMods.length ) {
+                    radmToast( 'Please select at least one module access right.', 'warning' );
+                    return;
                 }
 
                 var selectedCenters = [];
@@ -3761,9 +3830,9 @@
     } // end radm-roles
 
     /* ═══════════════════════════════════════════════════════════════════
-       SETTINGS PAGE (ORGANIZATION SETTINGS & CENTERS MANAGEMENT)
+       SETTINGS PAGE (ORGANIZATION SETTINGS ONLY)
        ═══════════════════════════════════════════════════════════════════ */
-    if ( curPage === 'radm-settings' || document.getElementById( 'radm-centers-tbody' ) || document.getElementById( 'radm-change-password-form' ) ) {
+    if ( curPage === 'radm-settings' || document.getElementById( 'radm-org-settings-form' ) ) {
 
         // Organization Settings Form
         var orgForm        = document.getElementById( 'radm-org-settings-form' );
@@ -3826,293 +3895,6 @@
             } );
         }
 
-        // Centers Management Elements
-        var centersTbody   = document.getElementById( 'radm-centers-tbody' );
-        var addCenterBtn   = document.getElementById( 'radm-add-center-btn' );
-        
-        // Add/Edit Center Modal Elements
-        var cModalOverlay  = document.getElementById( 'radm-center-modal-overlay' );
-        var cModalTitle    = document.getElementById( 'radm-center-modal-title' );
-        var cModalClose    = document.getElementById( 'radm-center-modal-close' );
-        var cModalCancel   = document.getElementById( 'radm-center-modal-cancel' );
-        var cForm          = document.getElementById( 'radm-center-form' );
-        var cIdInput       = document.getElementById( 'radm-center-id' );
-        var cNameInput     = document.getElementById( 'radm-center-name' );
-        var cLocInput      = document.getElementById( 'radm-center-location' );
-        var cSubmitBtn     = document.getElementById( 'radm-center-modal-submit' );
-        var cSubmitText    = document.getElementById( 'radm-center-submit-text' );
-
-        // Delete Center Modal Elements
-        var cDelOverlay    = document.getElementById( 'radm-delete-center-overlay' );
-        var cDelCloseBtn   = document.getElementById( 'radm-del-center-close' );
-        var cDelCancelBtn  = document.getElementById( 'radm-del-center-cancel-btn' );
-        var cDelConfirmBtn = document.getElementById( 'radm-del-center-confirm-btn' );
-        var cDelNameEl     = document.getElementById( 'radm-del-center-name' );
-        var pendingCenterId= null;
-
-        var allCentersData = [];
-
-        function loadCenters() {
-            if ( !centersTbody ) return;
-            centersTbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:40px;color:var(--radm-text-muted);"><div class="radm-spinner" style="margin:0 auto 10px;"></div>Loading centers...</td></tr>';
-
-            ajaxPost( 'radm_get_centers', {}, function ( res ) {
-                if ( !res.success ) {
-                    centersTbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:30px;color:#ef4444;">Failed to load centers.</td></tr>';
-                    return;
-                }
-
-                allCentersData = res.data.centers || [];
-                renderCentersTable();
-            } );
-        }
-
-        function renderCentersTable() {
-            if ( !centersTbody ) return;
-
-            if ( !allCentersData.length ) {
-                centersTbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:40px;color:var(--radm-text-muted);">No centers configured yet. Click "+ Add New Center" above.</td></tr>';
-                return;
-            }
-
-            var html = '';
-            allCentersData.forEach( function ( c, idx ) {
-                var isActive = ( c.status === 'active' );
-                var badgeHtml = isActive 
-                    ? '<span class="radm-badge radm-badge--open">Active</span>'
-                    : '<span class="radm-badge radm-badge--draft" style="background:#fee2e2;color:#991b1b;border-color:#fecaca;">Inactive</span>';
-
-                html += '<tr data-center-id="' + esc( c.id ) + '">'
-                    + '<td style="text-align:center;color:var(--radm-text-muted);font-weight:600;">' + ( idx + 1 ) + '</td>'
-                    + '<td><strong style="color:var(--radm-text);font-size:13.5px;">' + esc( c.name ) + '</strong></td>'
-                    + '<td style="color:#475569;font-size:13px;">' + esc( c.location || 'Bangalore' ) + '</td>'
-                    + '<td>' + badgeHtml + '</td>'
-                    + '<td style="text-align:right;">'
-                    + '<button type="button" class="radm-action-square-btn" data-action="edit-center" data-id="' + esc( c.id ) + '" title="Edit Center">'
-                    + '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>'
-                    + '</button>'
-                    + '<button type="button" class="radm-action-square-btn radm-action-square-btn--delete" data-action="delete-center" data-id="' + esc( c.id ) + '" title="Delete Center">'
-                    + '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/></svg>'
-                    + '</button>'
-                    + '</td>'
-                    + '</tr>';
-            } );
-
-            centersTbody.innerHTML = html;
-        }
-
-        // Open Add Center Modal
-        function openAddCenterModal() {
-            if ( !cModalOverlay ) return;
-            if ( cForm ) cForm.reset();
-            if ( cIdInput ) cIdInput.value = '';
-            if ( cLocInput ) cLocInput.value = 'Bangalore';
-            if ( cModalTitle ) cModalTitle.textContent = 'Add New Center';
-            if ( cSubmitText ) cSubmitText.textContent = 'Add Center';
-
-            var activeRadio = document.querySelector( 'input[name="radm_center_status"][value="active"]' );
-            if ( activeRadio ) activeRadio.checked = true;
-
-            cModalOverlay.setAttribute( 'aria-hidden', 'false' );
-            cModalOverlay.classList.add( 'radm-modal-open' );
-            if ( cNameInput ) cNameInput.focus();
-        }
-
-        // Open Edit Center Modal
-        function openEditCenterModal( centerId ) {
-            var center = allCentersData.find( function ( c ) { return c.id === centerId; } );
-            if ( !center || !cModalOverlay ) return;
-
-            if ( cIdInput ) cIdInput.value = center.id;
-            if ( cNameInput ) cNameInput.value = center.name;
-            if ( cLocInput ) cLocInput.value = center.location || 'Bangalore';
-            if ( cModalTitle ) cModalTitle.textContent = 'Edit Center: ' + center.name;
-            if ( cSubmitText ) cSubmitText.textContent = 'Save Center';
-
-            var statusVal = ( center.status === 'inactive' ) ? 'inactive' : 'active';
-            var statusRadio = document.querySelector( 'input[name="radm_center_status"][value="' + statusVal + '"]' );
-            if ( statusRadio ) statusRadio.checked = true;
-
-            cModalOverlay.setAttribute( 'aria-hidden', 'false' );
-            cModalOverlay.classList.add( 'radm-modal-open' );
-            if ( cNameInput ) cNameInput.focus();
-        }
-
-        function closeCenterModal() {
-            if ( !cModalOverlay ) return;
-            cModalOverlay.classList.remove( 'radm-modal-open' );
-            cModalOverlay.setAttribute( 'aria-hidden', 'true' );
-        }
-
-        if ( addCenterBtn ) addCenterBtn.addEventListener( 'click', openAddCenterModal );
-        if ( cModalClose )  cModalClose.addEventListener( 'click', closeCenterModal );
-        if ( cModalCancel ) cModalCancel.addEventListener( 'click', closeCenterModal );
-
-        // Center Form Submit
-        if ( cForm ) {
-            cForm.addEventListener( 'submit', function ( e ) {
-                e.preventDefault();
-
-                var statusEl = document.querySelector( 'input[name="radm_center_status"]:checked' );
-                var payload = {
-                    center_id: cIdInput ? cIdInput.value : '',
-                    name:      cNameInput ? cNameInput.value.trim() : '',
-                    location:  cLocInput ? cLocInput.value.trim() : 'Bangalore',
-                    status:    statusEl ? statusEl.value : 'active',
-                };
-
-                if ( cSubmitBtn ) {
-                    cSubmitBtn.disabled = true;
-                    if ( cSubmitText ) cSubmitText.textContent = 'Saving...';
-                }
-
-                ajaxPost( 'radm_save_center', payload, function ( res ) {
-                    if ( cSubmitBtn ) {
-                        cSubmitBtn.disabled = false;
-                        if ( cSubmitText ) cSubmitText.textContent = 'Save Center';
-                    }
-
-                    if ( res.success ) {
-                        radmToast( res.data.message || 'Center saved successfully!', 'success' );
-                        closeCenterModal();
-                        if ( res.data.centers ) {
-                            allCentersData = res.data.centers;
-                            renderCentersTable();
-                        } else {
-                            loadCenters();
-                        }
-                    } else {
-                        radmToast( ( res.data && res.data.message ) || 'Failed to save center.', 'error' );
-                    }
-                } );
-            } );
-        }
-
-        // Delete Center Modal Logic
-        function openDeleteCenterModal( centerId ) {
-            var center = allCentersData.find( function ( c ) { return c.id === centerId; } );
-            if ( !center || !cDelOverlay ) return;
-
-            pendingCenterId = center.id;
-            if ( cDelNameEl ) cDelNameEl.textContent = center.name;
-
-            cDelOverlay.setAttribute( 'aria-hidden', 'false' );
-            cDelOverlay.classList.add( 'radm-modal-open' );
-        }
-
-        function closeDeleteCenterModal() {
-            if ( !cDelOverlay ) return;
-            cDelOverlay.classList.remove( 'radm-modal-open' );
-            cDelOverlay.setAttribute( 'aria-hidden', 'true' );
-            pendingCenterId = null;
-        }
-
-        if ( cDelCloseBtn )  cDelCloseBtn.addEventListener( 'click', closeDeleteCenterModal );
-        if ( cDelCancelBtn ) cDelCancelBtn.addEventListener( 'click', closeDeleteCenterModal );
-        if ( cDelOverlay ) {
-            cDelOverlay.addEventListener( 'click', function ( e ) {
-                if ( e.target === cDelOverlay ) closeDeleteCenterModal();
-            } );
-        }
-
-        if ( cDelConfirmBtn ) {
-            cDelConfirmBtn.addEventListener( 'click', function () {
-                if ( !pendingCenterId ) return;
-                var cid = pendingCenterId;
-
-                setLoading( cDelConfirmBtn, true );
-                ajaxPost( 'radm_delete_center', { center_id: cid }, function ( res ) {
-                    setLoading( cDelConfirmBtn, false );
-                    closeDeleteCenterModal();
-
-                    if ( res.success ) {
-                        radmToast( res.data.message || 'Center deleted successfully.', 'success' );
-                        if ( res.data.centers ) {
-                            allCentersData = res.data.centers;
-                            renderCentersTable();
-                        } else {
-                            loadCenters();
-                        }
-                    } else {
-                        radmToast( ( res.data && res.data.message ) || 'Failed to delete center.', 'error' );
-                    }
-                } );
-            } );
-        }
-
-        // Table Action Click Delegation
-        document.addEventListener( 'click', function ( e ) {
-            var editBtn = e.target.closest( '[data-action="edit-center"]' );
-            if ( editBtn ) {
-                var cid = editBtn.dataset.id;
-                if ( cid ) openEditCenterModal( cid );
-                return;
-            }
-
-            var delBtn = e.target.closest( '[data-action="delete-center"]' );
-            if ( delBtn ) {
-                var dCid = delBtn.dataset.id;
-                if ( dCid ) openDeleteCenterModal( dCid );
-                return;
-            }
-        } );
-
-        // ── Self Password Change Form Handler ───────────────────────────
-        var changePwdForm = document.getElementById( 'radm-change-password-form' );
-        if ( changePwdForm ) {
-            changePwdForm.addEventListener( 'submit', function ( e ) {
-                e.preventDefault();
-                var currPass = document.getElementById( 'radm-current-password' );
-                var newPass  = document.getElementById( 'radm-new-password' );
-                var confPass = document.getElementById( 'radm-confirm-password' );
-                var btn      = document.getElementById( 'radm-change-pwd-btn' );
-                var btnText  = document.getElementById( 'radm-change-pwd-text' );
-
-                var cVal  = currPass ? currPass.value : '';
-                var nVal  = newPass ? newPass.value : '';
-                var cfVal = confPass ? confPass.value : '';
-
-                if ( !cVal || !nVal || !cfVal ) {
-                    radmToast( 'All password fields are compulsory.', 'warning' );
-                    return;
-                }
-
-                if ( nVal.length < 6 ) {
-                    radmToast( 'New password must be at least 6 characters long.', 'warning' );
-                    return;
-                }
-
-                if ( nVal !== cfVal ) {
-                    radmToast( 'New password and confirmation do not match.', 'error' );
-                    return;
-                }
-
-                if ( btn ) btn.disabled = true;
-                if ( btnText ) btnText.textContent = 'Updating...';
-
-                ajaxPost( 'radm_change_own_password', {
-                    current_password: cVal,
-                    new_password: nVal,
-                    confirm_password: cfVal
-                }, function ( res ) {
-                    if ( btn ) btn.disabled = false;
-                    if ( btnText ) btnText.textContent = 'Update Password';
-
-                    if ( res.success ) {
-                        radmToast( res.data.message || 'Password updated successfully!', 'success' );
-                        changePwdForm.reset();
-                    } else {
-                        radmToast( ( res.data && res.data.message ) || 'Failed to update password.', 'error' );
-                    }
-                } );
-            } );
-        }
-
-        // Initial Load (only if centers table is present on page)
-        if ( document.getElementById( 'radm-centers-tbody' ) ) {
-            loadCenters();
-        }
-
     } // end radm-settings
 
     /* ── Show / Hide Password Toggle ──────────────────────────────────── */
@@ -4146,8 +3928,6 @@
             if ( typeof closeCreateUserModal === 'function' ) closeCreateUserModal();
             if ( typeof closeResetPwdModal === 'function' ) closeResetPwdModal();
             if ( typeof closeCreateRoleModal === 'function' ) closeCreateRoleModal();
-            if ( typeof closeCenterModal === 'function' ) closeCenterModal();
-            if ( typeof closeDeleteCenterModal === 'function' ) closeDeleteCenterModal();
             if ( typeof radmCloseMediaPickerModal === 'function' ) radmCloseMediaPickerModal();
             if ( typeof radmDismissOrphanModal === 'function' ) radmDismissOrphanModal();
         }

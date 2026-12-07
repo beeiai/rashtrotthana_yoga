@@ -59,15 +59,26 @@ function radm_ajax_get_dashboard_stats(): void {
     $allowed_centers = radm_get_user_allowed_centers();
 
     if ( $allowed_centers === null ) {
-        // Total registrations (all time, non-cancelled)
+        // Total registrations for active published events (all time, non-cancelled)
         $total = (int) $wpdb->get_var(
-            "SELECT COUNT(*) FROM {$table} WHERE status NOT IN ('cancelled','rejected')"
+            "SELECT COUNT(DISTINCT r.id) FROM {$table} r
+             INNER JOIN {$wpdb->posts} p ON p.ID = r.event_id
+             WHERE r.event_id > 0
+               AND p.post_type IN ('event','rs_event')
+               AND p.post_status = 'publish'
+               AND r.status NOT IN ('cancelled','rejected')"
         );
 
-        // Registrations submitted today
+        // Registrations submitted today for active published events
         $today = current_time( 'Y-m-d' );
         $today_count = (int) $wpdb->get_var( $wpdb->prepare(
-            "SELECT COUNT(*) FROM {$table} WHERE DATE(submitted_at) = %s AND status NOT IN ('cancelled','rejected')",
+            "SELECT COUNT(DISTINCT r.id) FROM {$table} r
+             INNER JOIN {$wpdb->posts} p ON p.ID = r.event_id
+             WHERE r.event_id > 0
+               AND p.post_type IN ('event','rs_event')
+               AND p.post_status = 'publish'
+               AND DATE(r.submitted_at) = %s
+               AND r.status NOT IN ('cancelled','rejected')",
             $today
         ) );
     } elseif ( empty( $allowed_centers ) ) {
@@ -84,8 +95,12 @@ function radm_ajax_get_dashboard_stats(): void {
 
         $total = (int) $wpdb->get_var( $wpdb->prepare(
             "SELECT COUNT(DISTINCT r.id) FROM {$table} r
+             INNER JOIN {$wpdb->posts} p ON p.ID = r.event_id
              INNER JOIN {$ans} a ON a.registration_id = r.id
-             WHERE r.status NOT IN ('cancelled','rejected')
+             WHERE r.event_id > 0
+               AND p.post_type IN ('event','rs_event')
+               AND p.post_status = 'publish'
+               AND r.status NOT IN ('cancelled','rejected')
                AND a.field_key IN ('branch','center','location')
                AND {$like_sql}",
             $params
@@ -95,16 +110,21 @@ function radm_ajax_get_dashboard_stats(): void {
         $today_params = array_merge( [ $today ], $params );
         $today_count = (int) $wpdb->get_var( $wpdb->prepare(
             "SELECT COUNT(DISTINCT r.id) FROM {$table} r
+             INNER JOIN {$wpdb->posts} p ON p.ID = r.event_id
              INNER JOIN {$ans} a ON a.registration_id = r.id
-             WHERE DATE(r.submitted_at) = %s AND r.status NOT IN ('cancelled','rejected')
+             WHERE r.event_id > 0
+               AND p.post_type IN ('event','rs_event')
+               AND p.post_status = 'publish'
+               AND DATE(r.submitted_at) = %s
+               AND r.status NOT IN ('cancelled','rejected')
                AND a.field_key IN ('branch','center','location')
                AND {$like_sql}",
             $today_params
         ) );
     }
 
-    // Active events (published CPT 'event')
-    $active_events = (int) wp_count_posts( 'event' )->publish;
+    // Active events (published CPT 'event' / 'rs_event')
+    $active_events = radm_count_posts_multi( [ 'event', 'rs_event' ], [ 'publish' ] );
 
     wp_send_json_success( [
         'total_registrations'  => $total,
@@ -125,11 +145,10 @@ function radm_ajax_get_events(): void {
     $status  = sanitize_text_field( $_POST['event_status'] ?? 'any' );
 
     $args = [
-        'post_type'      => 'event',
+        'post_type'      => [ 'event', 'rs_event' ],
         'post_status'    => 'publish',
-        'numberposts'    => $limit,
-        'orderby'        => 'meta_value',
-        'meta_key'       => '_ry_event_date',
+        'numberposts'    => -1,
+        'orderby'        => 'date',
         'order'          => 'ASC',
     ];
 
@@ -137,10 +156,22 @@ function radm_ajax_get_events(): void {
     $table = $wpdb->prefix . 'ry_registrations';
 
     $events = [];
-    foreach ( $posts as $i => $post ) {
-        $event_date    = get_post_meta( $post->ID, '_ry_event_date', true );
+    foreach ( $posts as $post ) {
+        $event_date    = get_post_meta( $post->ID, '_ry_event_date', true ) ?: get_post_meta( $post->ID, 'event_date', true );
+        if ( preg_match( '/^(\d{4})(\d{2})(\d{2})$/', (string) $event_date, $dm ) ) {
+            $event_date = $dm[1] . '-' . $dm[2] . '-' . $dm[3];
+        }
         $start_time    = get_post_meta( $post->ID, '_ry_start_time', true );
         $end_time      = get_post_meta( $post->ID, '_ry_end_time', true );
+        if ( ! $start_time || ! $end_time ) {
+            $parsed_range = radm_parse_event_time_range( (string) get_post_meta( $post->ID, 'event_time', true ) );
+            if ( ! $start_time && ! empty( $parsed_range['start'] ) ) {
+                $start_time = $parsed_range['start'];
+            }
+            if ( ! $end_time && ! empty( $parsed_range['end'] ) ) {
+                $end_time = $parsed_range['end'];
+            }
+        }
         $reg_open      = get_post_meta( $post->ID, '_ry_registration_open', true );
         $reg_last_date = get_post_meta( $post->ID, '_ry_reg_last_date', true );
         $centers       = get_post_meta( $post->ID, '_ry_event_centers', true );
@@ -153,14 +184,14 @@ function radm_ajax_get_events(): void {
 
         // Determine open/closed status
         $now     = current_time( 'Y-m-d' );
-        $is_open = $reg_open && ( ! $reg_last_date || $now <= $reg_last_date );
+        $is_open = ( $reg_open === '' || $reg_open === '1' || $reg_open === 1 || $reg_open === true ) && ( ! $reg_last_date || $now <= $reg_last_date );
 
         $events[] = [
             'id'              => $post->ID,
-            'num'             => $i + 1,
+            'num'             => 0,
             'name'            => $post->post_title,
             'date'            => $event_date ? date( 'd M Y', strtotime( $event_date ) ) : '—',
-            'date_raw'        => $event_date,
+            'date_raw'        => $event_date ?: get_the_date( 'Y-m-d', $post->ID ),
             'start_time'    => radm_format_time_12h( (string) $start_time ) ?: $start_time,
             'end_time'      => radm_format_time_12h( (string) $end_time ) ?: $end_time,
             'reg_last_date' => $reg_last_date,
@@ -170,6 +201,17 @@ function radm_ajax_get_events(): void {
             'status'        => $is_open ? 'open' : 'closed',
         ];
     }
+
+    usort( $events, function ( $a, $b ) {
+        return strcmp( (string) ( $a['date_raw'] ?? '' ), (string) ( $b['date_raw'] ?? '' ) );
+    } );
+    if ( $limit > 0 && count( $events ) > $limit ) {
+        $events = array_slice( $events, 0, $limit );
+    }
+    foreach ( $events as $i => &$ev_item ) {
+        $ev_item['num'] = $i + 1;
+    }
+    unset( $ev_item );
 
     wp_send_json_success( [ 'events' => $events ] );
 }
@@ -226,11 +268,39 @@ function radm_ajax_create_event(): void {
     }
 
     update_post_meta( $post_id, '_ry_event_date',        $event_date );
+    update_post_meta( $post_id, 'event_date',            $event_date );
     update_post_meta( $post_id, '_ry_start_time',        $start_time );
     update_post_meta( $post_id, '_ry_end_time',          $end_time );
+    if ( $start_time && $end_time ) {
+        update_post_meta( $post_id, 'event_time', $start_time . ' – ' . $end_time );
+    }
     update_post_meta( $post_id, '_ry_reg_last_date',     $reg_last_date );
     update_post_meta( $post_id, '_ry_registration_open', $reg_open );
+    update_post_meta( $post_id, 'registration_status',   $reg_open ? 'open' : 'closed' );
     update_post_meta( $post_id, '_ry_event_centers',     $centers );
+
+    $venue_label = sanitize_text_field( $_POST['venue'] ?? '' );
+    if ( empty( $venue_label ) && ! empty( $centers ) ) {
+        $center_posts = get_posts( [
+            'post_type'      => [ 'rs_center', 'center' ],
+            'post_status'    => 'publish',
+            'posts_per_page' => -1,
+        ] );
+        $slug_to_name = [];
+        foreach ( $center_posts as $cp ) {
+            $slug_to_name[ $cp->post_name ] = $cp->post_title;
+        }
+        $venue_names = [];
+        foreach ( $centers as $cs ) {
+            $venue_names[] = $slug_to_name[ $cs ] ?? ucwords( str_replace( '-', ' ', (string) $cs ) );
+        }
+        $venue_label = implode( ', ', $venue_names );
+    }
+    if ( $venue_label !== '' ) {
+        update_post_meta( $post_id, '_ry_venue', $venue_label );
+        update_post_meta( $post_id, '_ry_event_venue', $venue_label );
+        update_post_meta( $post_id, 'event_venue_custom', $venue_label );
+    }
 
     $reg_cfg = radm_save_event_registration_meta( $post_id, $_POST );
     if ( is_wp_error( $reg_cfg ) ) {
@@ -285,17 +355,29 @@ function radm_ajax_update_event(): void {
 
     if ( $event_date ) {
         update_post_meta( $post_id, '_ry_event_date', $event_date );
+        update_post_meta( $post_id, 'event_date', $event_date );
     }
     update_post_meta( $post_id, '_ry_registration_open', $reg_open );
+    update_post_meta( $post_id, 'registration_status', $reg_open ? 'open' : 'closed' );
 
     // Optionally update other meta if passed
+    $times_changed = false;
     if ( isset( $_POST['start_time'] ) ) {
         $raw_s = sanitize_text_field( $_POST['start_time'] );
         update_post_meta( $post_id, '_ry_start_time', radm_format_time_12h( $raw_s ) ?: $raw_s );
+        $times_changed = true;
     }
     if ( isset( $_POST['end_time'] ) ) {
         $raw_e = sanitize_text_field( $_POST['end_time'] );
         update_post_meta( $post_id, '_ry_end_time', radm_format_time_12h( $raw_e ) ?: $raw_e );
+        $times_changed = true;
+    }
+    if ( $times_changed ) {
+        $cur_s = radm_format_time_12h( (string) get_post_meta( $post_id, '_ry_start_time', true ) );
+        $cur_e = radm_format_time_12h( (string) get_post_meta( $post_id, '_ry_end_time', true ) );
+        if ( $cur_s && $cur_e ) {
+            update_post_meta( $post_id, 'event_time', $cur_s . ' – ' . $cur_e );
+        }
     }
     if ( isset( $_POST['reg_last_date'] ) ) {
         update_post_meta( $post_id, '_ry_reg_last_date', sanitize_text_field( $_POST['reg_last_date'] ) );
@@ -342,8 +424,25 @@ function radm_ajax_delete_event(): void {
         wp_send_json_error( [ 'message' => 'Event not found.' ], 404 );
     }
 
-    // Trash the post (recoverable). Use wp_delete_post($id, true) for permanent.
+    // Trash the event post (recoverable) and any linked event-registration inquiry records
     wp_trash_post( $post_id );
+
+    $linked_inquiries = get_posts( [
+        'post_type'      => 'rs_inquiry',
+        'post_status'    => [ 'publish', 'draft' ],
+        'posts_per_page' => -1,
+        'fields'         => 'ids',
+        'meta_query'     => [
+            [
+                'key'     => '_rs_event_id',
+                'value'   => (string) $post_id,
+                'compare' => '=',
+            ],
+        ],
+    ] );
+    foreach ( $linked_inquiries as $inq_id ) {
+        wp_trash_post( (int) $inq_id );
+    }
 
     wp_send_json_success( [ 'message' => 'Event deleted.' ] );
 }
@@ -359,6 +458,11 @@ function radm_ajax_get_participants(): void {
     $event_id = absint( $_POST['event_id'] ?? 0 );
     if ( ! $event_id ) {
         wp_send_json_error( [ 'message' => 'Missing event ID.' ], 400 );
+    }
+
+    $ev_post = get_post( $event_id );
+    if ( ! $ev_post || $ev_post->post_status === 'trash' || ! in_array( $ev_post->post_type, [ 'event', 'rs_event' ], true ) ) {
+        wp_send_json_success( [ 'participants' => [] ] );
     }
 
     $table = $wpdb->prefix . 'ry_registrations';
@@ -580,8 +684,12 @@ function radm_ajax_export_csv(): void {
                     r.event_id,
                     MAX(CASE WHEN a.field_key IN ('branch','center','location') THEN a.field_value END) AS branch
              FROM {$table} r
+             INNER JOIN {$wpdb->posts} p ON p.ID = r.event_id
              LEFT JOIN {$at} a ON a.registration_id = r.id
-             WHERE r.status NOT IN ('cancelled','rejected')
+             WHERE r.event_id > 0
+               AND p.post_type IN ('event','rs_event')
+               AND p.post_status = 'publish'
+               AND r.status NOT IN ('cancelled','rejected')
              GROUP BY r.id
              ORDER BY r.submitted_at DESC
              LIMIT 5000",
@@ -1379,27 +1487,37 @@ function radm_ajax_get_staff_users(): void {
         wp_send_json_error( [ 'message' => 'Super Admin permission required.' ], 403 );
     }
 
-    $all_modules = radm_get_all_modules();
-    $all_centers = radm_get_all_centers();
+    $all_modules        = radm_get_all_modules();
+    $assignable_modules = radm_get_assignable_modules();
+    $all_centers        = radm_get_all_centers();
     $users = get_users( [ 'orderby' => 'display_name', 'order' => 'ASC' ] );
 
     $all_roles   = radm_get_all_roles();
     $role_labels = [];
+    $all_roles_ui = [];
     foreach ( $all_roles as $rk => $rinfo ) {
         $role_labels[ $rk ] = $rinfo['name'];
+        $rinfo['assignable_modules'] = ( $rk === 'administrator' )
+            ? array_keys( $assignable_modules )
+            : radm_collapse_module_keys( (array) ( $rinfo['modules'] ?? [] ) );
+        $all_roles_ui[ $rk ] = $rinfo;
     }
 
     $items = [];
     foreach ( $users as $u ) {
         $perms = radm_get_user_module_permissions( $u->ID );
         $role_key = ! empty( $u->roles ) ? $u->roles[0] : 'subscriber';
+        $raw_mods = (array) ( $perms['modules'] ?? [] );
+        $collapsed_mods = ! empty( $perms['is_super_admin'] )
+            ? array_keys( $assignable_modules )
+            : radm_collapse_module_keys( $raw_mods );
 
         $mod_items = [];
-        foreach ( ( $perms['modules'] ?? [] ) as $m_key ) {
-            if ( isset( $all_modules[ $m_key ] ) ) {
+        foreach ( $collapsed_mods as $opt_key ) {
+            if ( isset( $assignable_modules[ $opt_key ] ) ) {
                 $mod_items[] = [
-                    'key'   => $m_key,
-                    'label' => $all_modules[ $m_key ]['label'],
+                    'key'   => $opt_key,
+                    'label' => $assignable_modules[ $opt_key ]['label'],
                 ];
             }
         }
@@ -1412,7 +1530,7 @@ function radm_ajax_get_staff_users(): void {
             'role'            => $role_key,
             'role_label'      => $role_labels[ $role_key ] ?? ucfirst( str_replace( [ 'radm_', '_' ], [ '', ' ' ], $role_key ) ),
             'is_super_admin'  => ! empty( $perms['is_super_admin'] ),
-            'modules'         => $perms['modules'] ?? [],
+            'modules'         => $collapsed_mods,
             'module_items'    => $mod_items,
             'restrict_center' => ! empty( $perms['restrict_center'] ),
             'centers'         => $perms['centers'] ?? [],
@@ -1422,12 +1540,13 @@ function radm_ajax_get_staff_users(): void {
     }
 
     wp_send_json_success( [
-        'users'        => $items,
-        'all_modules'  => $all_modules,
-        'all_centers'  => $all_centers,
-        'roles'        => $role_labels,
-        'all_roles'    => $all_roles,
-        'custom_roles' => get_option( 'radm_custom_roles', [] ),
+        'users'              => $items,
+        'all_modules'        => $all_modules,
+        'assignable_modules' => $assignable_modules,
+        'all_centers'        => $all_centers,
+        'roles'              => $role_labels,
+        'all_roles'          => $all_roles_ui,
+        'custom_roles'       => get_option( 'radm_custom_roles', [] ),
     ] );
 }
 
@@ -1451,16 +1570,17 @@ function radm_ajax_get_user_access(): void {
     $role_key = ! empty( $user->roles ) ? $user->roles[0] : 'subscriber';
 
     wp_send_json_success( [
-        'id'              => $user->ID,
-        'name'            => $user->display_name ?: $user->user_login,
-        'email'           => $user->user_email,
-        'role'            => $role_key,
-        'is_super_admin'  => in_array( 'administrator', $user->roles, true ),
-        'modules'         => $perms['modules'] ?? [],
-        'restrict_center' => ! empty( $perms['restrict_center'] ),
-        'centers'         => $perms['centers'] ?? [],
-        'all_modules'     => radm_get_all_modules(),
-        'all_centers'     => radm_get_all_centers(),
+        'id'                 => $user->ID,
+        'name'               => $user->display_name ?: $user->user_login,
+        'email'              => $user->user_email,
+        'role'               => $role_key,
+        'is_super_admin'     => in_array( 'administrator', $user->roles, true ),
+        'modules'            => in_array( 'administrator', $user->roles, true ) ? array_keys( radm_get_assignable_modules() ) : radm_collapse_module_keys( (array) ( $perms['modules'] ?? [] ) ),
+        'restrict_center'    => ! empty( $perms['restrict_center'] ),
+        'centers'            => $perms['centers'] ?? [],
+        'all_modules'        => radm_get_all_modules(),
+        'assignable_modules' => radm_get_assignable_modules(),
+        'all_centers'        => radm_get_all_centers(),
     ] );
 }
 
@@ -1490,13 +1610,12 @@ function radm_ajax_save_user_access(): void {
         $user->set_role( $new_role );
     }
 
-    // Accessible Modules Multi-Select parsing
+    // Accessible Modules Multi-Select parsing (expands combined options like 'registrations_forms')
     $raw_modules = $_POST['modules'] ?? [];
     if ( is_string( $raw_modules ) ) {
         $raw_modules = json_decode( stripslashes( $raw_modules ), true ) ?: [];
     }
-    $valid_keys = array_keys( radm_get_all_modules() );
-    $modules = array_values( array_intersect( (array) $raw_modules, $valid_keys ) );
+    $modules = radm_expand_module_keys( (array) $raw_modules );
 
     // Center Restriction parsing
     $restrict_center = ! empty( $_POST['restrict_center'] );
@@ -1581,7 +1700,6 @@ function radm_ajax_create_staff_user(): void {
     ] );
 
     // Modules Multi-Select: only save user-level override if modules were explicitly sent
-    $valid_keys = array_keys( radm_get_all_modules() );
     $has_explicit_modules = isset( $_POST['modules'] );
     $modules = [];
     if ( $has_explicit_modules ) {
@@ -1589,7 +1707,7 @@ function radm_ajax_create_staff_user(): void {
         if ( is_string( $raw_modules ) ) {
             $raw_modules = json_decode( stripslashes( $raw_modules ), true ) ?: [];
         }
-        $modules = array_values( array_intersect( (array) $raw_modules, $valid_keys ) );
+        $modules = radm_expand_module_keys( (array) $raw_modules );
         update_user_meta( $user_id, '_radm_allowed_modules', $modules );
         update_user_meta( $user_id, '_radm_custom_modules_set', 1 );
     } else {
@@ -1781,15 +1899,14 @@ function radm_ajax_create_custom_role(): void {
         wp_send_json_error( [ 'message' => "Role key '{$role_slug}' already exists. Please choose a different name or slug." ], 400 );
     }
 
-    // Parse attached module access rights
+    // Parse attached module access rights (expands combined options cleanly)
     $raw_modules = $_POST['modules'] ?? [];
     if ( is_string( $raw_modules ) ) {
         $raw_modules = json_decode( stripslashes( $raw_modules ), true ) ?: [];
     }
-    $valid_keys = array_keys( radm_get_all_modules() );
-    $modules = array_values( array_intersect( (array) $raw_modules, $valid_keys ) );
-    if ( ! in_array( 'dashboard', $modules, true ) ) {
-        array_unshift( $modules, 'dashboard' );
+    $modules = radm_expand_module_keys( (array) $raw_modules );
+    if ( empty( $modules ) ) {
+        wp_send_json_error( [ 'message' => 'Please select at least one module.' ], 400 );
     }
 
     // Parse center restriction
@@ -1803,12 +1920,17 @@ function radm_ajax_create_custom_role(): void {
     // Capabilities based on attached modules
     $caps = [
         'read'         => true,
-        'upload_files' => in_array( 'gallery', $modules, true ),
+        'upload_files' => (
+            in_array( 'gallery', $modules, true )
+            || in_array( 'pages', $modules, true )
+            || in_array( 'centers', $modules, true )
+            || in_array( 'news', $modules, true )
+        ),
     ];
     if ( in_array( 'registrations', $modules, true ) || in_array( 'form-groups', $modules, true ) ) {
         $caps['manage_ry_registrations'] = true;
     }
-    if ( in_array( 'pages', $modules, true ) ) {
+    if ( in_array( 'pages', $modules, true ) || in_array( 'news', $modules, true ) || in_array( 'centers', $modules, true ) ) {
         $caps['edit_posts'] = true;
         $caps['edit_pages'] = true;
         $caps['edit_others_posts'] = true;
@@ -1906,9 +2028,6 @@ function radm_ajax_delete_custom_role(): void {
 add_action( 'wp_ajax_radm_save_org_settings', 'radm_ajax_save_org_settings' );
 function radm_ajax_save_org_settings(): void {
     radm_ajax_auth( 'settings' );
-    if ( ! current_user_can( 'manage_options' ) ) {
-        wp_send_json_error( [ 'message' => 'Unauthorized.' ], 403 );
-    }
 
     $org_name      = sanitize_text_field( $_POST['org_name'] ?? '' );
     $org_logo      = esc_url_raw( $_POST['org_logo'] ?? '' );
@@ -2160,7 +2279,7 @@ function radm_ajax_submit_contact(): void {
 // ── Save Center (Content Post) ───────────────────────────────────────────────
 add_action( 'wp_ajax_radm_save_content_center', 'radm_ajax_save_content_center' );
 function radm_ajax_save_content_center(): void {
-    radm_ajax_auth( 'pages' );
+    radm_ajax_auth( [ 'centers', 'pages' ] );
 
     $post_id    = absint( $_POST['post_id'] ?? 0 );
     $post_title = sanitize_text_field( $_POST['post_title'] ?? '' );
@@ -2238,9 +2357,13 @@ function radm_ajax_save_content_center(): void {
 
     if ( $image_url ) {
         update_post_meta( $saved_id, '_ry_image_url', $image_url );
+    } else {
+        delete_post_meta( $saved_id, '_ry_image_url' );
     }
     if ( $attachment_id > 0 ) {
         set_post_thumbnail( $saved_id, $attachment_id );
+    } elseif ( ! $image_url ) {
+        delete_post_thumbnail( $saved_id );
     }
 
     // Process and Save Offered Activities
@@ -2341,6 +2464,8 @@ function radm_ajax_save_content_center(): void {
         }
     }
 
+    update_option( 'radm_centers_list', radm_get_centers_list() );
+
     wp_send_json_success( [
         'message' => 'Center saved successfully!',
         'id'      => $saved_id,
@@ -2350,13 +2475,14 @@ function radm_ajax_save_content_center(): void {
 // ── Delete Center (Content Post) ─────────────────────────────────────────────
 add_action( 'wp_ajax_radm_delete_content_center', 'radm_ajax_delete_content_center' );
 function radm_ajax_delete_content_center(): void {
-    radm_ajax_auth( 'pages' );
+    radm_ajax_auth( [ 'centers', 'pages' ] );
     $post_id = absint( $_POST['post_id'] ?? 0 );
     if ( ! $post_id || ! in_array( get_post_type( $post_id ), [ 'rs_center', 'center' ], true ) ) {
         wp_send_json_error( [ 'message' => 'Invalid center ID.' ] );
     }
     $res = wp_trash_post( $post_id );
     if ( $res ) {
+        update_option( 'radm_centers_list', radm_get_centers_list() );
         wp_send_json_success( [ 'message' => 'Center removed successfully.' ] );
     } else {
         wp_send_json_error( [ 'message' => 'Failed to remove center.' ] );
@@ -2413,26 +2539,40 @@ function radm_ajax_save_activity(): void {
 
     update_post_meta( $saved_id, 'badge', $badge );
     update_post_meta( $saved_id, 'batches_text', $batches_text );
+    update_post_meta( $saved_id, 'batches', $batches_text );
     update_post_meta( $saved_id, 'duration_text', $duration_text );
+    update_post_meta( $saved_id, 'duration', $duration_text );
     update_post_meta( $saved_id, 'frequency_text', $frequency_text );
+    update_post_meta( $saved_id, 'frequency', $frequency_text );
     update_post_meta( $saved_id, 'eligibility_text', $eligibility_text );
+    update_post_meta( $saved_id, 'eligibility', $eligibility_text );
     update_post_meta( $saved_id, 'centers_text', $centers_text );
+    update_post_meta( $saved_id, 'centers', $centers_text );
     update_post_meta( $saved_id, '_ry_registration_open', $registration_open );
 
     if ( $image_url ) {
         update_post_meta( $saved_id, '_ry_image_url', $image_url );
+    } else {
+        delete_post_meta( $saved_id, '_ry_image_url' );
     }
     if ( $attachment_id > 0 ) {
         set_post_thumbnail( $saved_id, $attachment_id );
+    } elseif ( ! $image_url ) {
+        delete_post_thumbnail( $saved_id );
     }
 
     if ( function_exists( 'update_field' ) ) {
         update_field( 'badge', $badge, $saved_id );
         update_field( 'batches_text', $batches_text, $saved_id );
+        update_field( 'batches', $batches_text, $saved_id );
         update_field( 'duration_text', $duration_text, $saved_id );
+        update_field( 'duration', $duration_text, $saved_id );
         update_field( 'frequency_text', $frequency_text, $saved_id );
+        update_field( 'frequency', $frequency_text, $saved_id );
         update_field( 'eligibility_text', $eligibility_text, $saved_id );
+        update_field( 'eligibility', $eligibility_text, $saved_id );
         update_field( 'centers_text', $centers_text, $saved_id );
+        update_field( 'centers', $centers_text, $saved_id );
     }
 
     wp_send_json_success( [
@@ -2481,7 +2621,7 @@ function radm_ajax_delete_activity(): void {
 // ── Save News Article (Post) ─────────────────────────────────────────────────
 add_action( 'wp_ajax_radm_save_post', 'radm_ajax_save_post' );
 function radm_ajax_save_post(): void {
-    radm_ajax_auth( 'pages' );
+    radm_ajax_auth( [ 'news', 'pages' ] );
 
     $post_id    = absint( $_POST['post_id'] ?? 0 );
     $post_title = sanitize_text_field( $_POST['post_title'] ?? '' );
@@ -2516,9 +2656,13 @@ function radm_ajax_save_post(): void {
 
     if ( $attachment_id > 0 ) {
         set_post_thumbnail( $saved_id, $attachment_id );
+    } elseif ( ! $image_url ) {
+        delete_post_thumbnail( $saved_id );
     }
     if ( $image_url ) {
         update_post_meta( $saved_id, '_ry_image_url', $image_url );
+    } else {
+        delete_post_meta( $saved_id, '_ry_image_url' );
     }
 
     wp_send_json_success( [
@@ -2530,7 +2674,7 @@ function radm_ajax_save_post(): void {
 // ── Delete News Article ──────────────────────────────────────────────────────
 add_action( 'wp_ajax_radm_delete_post', 'radm_ajax_delete_post' );
 function radm_ajax_delete_post(): void {
-    radm_ajax_auth( 'pages' );
+    radm_ajax_auth( [ 'news', 'pages' ] );
     $post_id = absint( $_POST['post_id'] ?? 0 );
     if ( ! $post_id || get_post_type( $post_id ) !== 'post' ) {
         wp_send_json_error( [ 'message' => 'Invalid article ID.' ] );
@@ -2576,6 +2720,9 @@ function radm_ajax_save_content_event(): void {
     $start_time    = radm_format_time_12h( $raw_start ) ?: '6:00 AM';
     $end_time      = radm_format_time_12h( $raw_end ) ?: '8:00 AM';
     $venue         = sanitize_text_field( $_POST['venue'] ?? 'Rashtrotthana Central' );
+    $event_cat     = sanitize_text_field( $_POST['event_category'] ?? 'Special Event' );
+    $event_mode    = sanitize_text_field( $_POST['event_mode'] ?? 'In-Person' );
+    $event_fee     = sanitize_text_field( $_POST['event_fee'] ?? 'Free' );
     $reg_open      = isset( $_POST['registration_open'] ) ? ( ! empty( $_POST['registration_open'] ) ? 1 : 0 ) : 1;
     $content       = wp_kses_post( $_POST['content'] ?? '' );
 
@@ -2612,11 +2759,22 @@ function radm_ajax_save_content_event(): void {
     }
 
     update_post_meta( $saved_id, '_ry_event_date', $event_date );
+    update_post_meta( $saved_id, 'event_date', $event_date );
     update_post_meta( $saved_id, '_ry_start_time', $start_time );
     update_post_meta( $saved_id, '_ry_end_time', $end_time );
+    update_post_meta( $saved_id, 'event_time', $start_time . ' – ' . $end_time );
     update_post_meta( $saved_id, '_ry_venue', $venue );
     update_post_meta( $saved_id, '_ry_event_venue', $venue );
+    update_post_meta( $saved_id, 'event_venue_custom', $venue );
+    delete_post_meta( $saved_id, 'event_venue' );
+    update_post_meta( $saved_id, '_ry_event_category', $event_cat );
+    update_post_meta( $saved_id, 'event_category', $event_cat );
+    update_post_meta( $saved_id, '_ry_event_mode', $event_mode );
+    update_post_meta( $saved_id, 'event_mode', $event_mode );
+    update_post_meta( $saved_id, '_ry_event_fee', $event_fee );
+    update_post_meta( $saved_id, 'event_fee', $event_fee );
     update_post_meta( $saved_id, '_ry_registration_open', $reg_open );
+    update_post_meta( $saved_id, 'registration_status', $reg_open ? 'open' : 'closed' );
     $reg_cfg = radm_save_event_registration_meta( $saved_id, $_POST );
     if ( is_wp_error( $reg_cfg ) ) {
         wp_send_json_error( [ 'message' => $reg_cfg->get_error_message() ] );
@@ -2624,9 +2782,13 @@ function radm_ajax_save_content_event(): void {
 
     if ( $image_url ) {
         update_post_meta( $saved_id, '_ry_image_url', $image_url );
+    } else {
+        delete_post_meta( $saved_id, '_ry_image_url' );
     }
     if ( $attachment_id > 0 ) {
         set_post_thumbnail( $saved_id, $attachment_id );
+    } elseif ( ! $image_url ) {
+        delete_post_thumbnail( $saved_id );
     }
 
     wp_send_json_success( [
@@ -2650,12 +2812,13 @@ function radm_ajax_save_faq(): void {
     $menu_order  = absint( $_POST['menu_order'] ?? 0 );
     $post_status = in_array( $_POST['post_status'] ?? 'publish', [ 'publish', 'draft' ], true ) ? $_POST['post_status'] : 'publish';
 
+    $existing_type = $post_id > 0 ? get_post_type( $post_id ) : '';
     $post_data = [
         'post_title'   => $question,
         'post_content' => $answer,
         'menu_order'   => $menu_order,
         'post_status'  => $post_status,
-        'post_type'    => 'faq',
+        'post_type'    => in_array( $existing_type, [ 'faq', 'rs_faq' ], true ) ? $existing_type : 'faq',
     ];
 
     if ( $post_id > 0 ) {
@@ -2680,7 +2843,7 @@ add_action( 'wp_ajax_radm_delete_faq', 'radm_ajax_delete_faq' );
 function radm_ajax_delete_faq(): void {
     radm_ajax_auth( 'pages' );
     $post_id = absint( $_POST['post_id'] ?? 0 );
-    if ( ! $post_id || get_post_type( $post_id ) !== 'faq' ) {
+    if ( ! $post_id || ! in_array( get_post_type( $post_id ), [ 'faq', 'rs_faq' ], true ) ) {
         wp_send_json_error( [ 'message' => 'Invalid FAQ ID.' ] );
     }
     $res = wp_trash_post( $post_id );

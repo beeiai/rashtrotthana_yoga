@@ -337,21 +337,26 @@ else :
     if ( $active_tab === 'users' ) {
         if ( $event_id > 0 ) {
             $event_post = get_post( $event_id );
-            if ( $event_post ) {
+            if ( $event_post && $event_post->post_status !== 'trash' ) {
                 $event_label = $event_post->post_title;
+                $raw_users = $wpdb->get_results( $wpdb->prepare(
+                    "SELECT r.id, r.name, r.phone, r.email, r.status, r.event_id, r.submitted_at,
+                            p.post_title AS event_title,
+                            MAX(CASE WHEN a.field_key IN ('branch','center','location') THEN a.field_value END) AS branch
+                     FROM {$reg_table} r
+                     LEFT JOIN {$at} a ON a.registration_id = r.id
+                     INNER JOIN {$wpdb->posts} p ON p.ID = r.event_id
+                     WHERE r.event_id = %d
+                       AND p.post_type IN ('event','rs_event')
+                       AND p.post_status != 'trash'
+                       AND r.status NOT IN ('cancelled','rejected')
+                     GROUP BY r.id
+                     ORDER BY r.id DESC",
+                    $event_id
+                ), ARRAY_A );
+            } else {
+                $raw_users = [];
             }
-            $raw_users = $wpdb->get_results( $wpdb->prepare(
-                "SELECT r.id, r.name, r.phone, r.email, r.status, r.event_id, r.submitted_at,
-                        p.post_title AS event_title,
-                        MAX(CASE WHEN a.field_key IN ('branch','center','location') THEN a.field_value END) AS branch
-                 FROM {$reg_table} r
-                 LEFT JOIN {$at} a ON a.registration_id = r.id
-                 LEFT JOIN {$wpdb->posts} p ON p.ID = r.event_id
-                 WHERE r.event_id = %d AND r.status NOT IN ('cancelled','rejected')
-                 GROUP BY r.id
-                 ORDER BY r.id DESC",
-                $event_id
-            ), ARRAY_A );
         } else {
             $event_label = 'All Events';
             $raw_users = $wpdb->get_results(
@@ -360,8 +365,11 @@ else :
                         MAX(CASE WHEN a.field_key IN ('branch','center','location') THEN a.field_value END) AS branch
                  FROM {$reg_table} r
                  LEFT JOIN {$at} a ON a.registration_id = r.id
-                 LEFT JOIN {$wpdb->posts} p ON p.ID = r.event_id
-                 WHERE r.status NOT IN ('cancelled','rejected')
+                 INNER JOIN {$wpdb->posts} p ON p.ID = r.event_id
+                 WHERE r.event_id > 0
+                   AND p.post_type IN ('event','rs_event')
+                   AND p.post_status = 'publish'
+                   AND r.status NOT IN ('cancelled','rejected')
                  GROUP BY r.id
                  ORDER BY r.id DESC",
                 ARRAY_A
