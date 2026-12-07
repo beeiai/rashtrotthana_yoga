@@ -46,8 +46,8 @@ radm_portal_header( 'Form Groups', 'Manage center-wise Google Form links. Users 
 </div>
 
 <!-- ── Form Groups Table ──────────────────────────────────────────── -->
-<div class="radm-card" style="padding: 0; overflow: visible; margin-top: 18px;">
-    <div class="radm-table-responsive" style="overflow: visible; min-height: 280px;">
+<div class="radm-card radm-card--table" style="padding: 0; margin-top: 18px;">
+    <div class="radm-table-responsive" style="min-height: 280px;">
         <table class="radm-table radm-fg-table">
             <thead>
                 <tr>

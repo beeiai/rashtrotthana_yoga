@@ -78,8 +78,22 @@ $centers = rs_get_centers();
  */
 if ( ! function_exists( 'rs_get_center_op_hours' ) ) {
     function rs_get_center_op_hours( $center ) {
+        if ( ! empty( $center['operating_hours_list'] ) && is_array( $center['operating_hours_list'] ) ) {
+            $parts = array();
+            foreach ( $center['operating_hours_list'] as $row ) {
+                if ( ! empty( $row['days_label'] ) && ! empty( $row['open_time'] ) && ! empty( $row['close_time'] ) ) {
+                    $parts[] = $row['days_label'] . ': ' . $row['open_time'] . ' – ' . $row['close_time'];
+                }
+            }
+            if ( ! empty( $parts ) ) {
+                return implode( ' | ', $parts );
+            }
+        }
         if ( ! empty( $center['operation_hours'] ) ) {
             return $center['operation_hours'];
+        }
+        if ( ! empty( $center['hours'] ) && $center['hours'] !== 'Please refer to batch timings' ) {
+            return $center['hours'];
         }
         $cid = ! empty( $center['id'] ) ? $center['id'] : '';
         if ( in_array( $cid, array( 'indiranagar', 'koramangala', 'whitefield', 'bellandur', 'hsrlayout' ) ) ) {
@@ -571,9 +585,22 @@ unset( $c );
 
 <!-- Redesigned Pop-up Modals for Each Center -->
 <?php foreach ( $centers as $index => $center ) : 
+    $yoga_programs_grouped = ! empty( $center['yoga_programs'] ) && is_array( $center['yoga_programs'] ) ? $center['yoga_programs'] : array();
+    $yp_names_lower = array();
+    foreach ( $yoga_programs_grouped as $yp_g ) {
+        if ( ! empty( $yp_g['program_name'] ) ) {
+            $yp_names_lower[] = strtolower( trim( $yp_g['program_name'] ) );
+        }
+    }
     $raw_acts = ! empty( $center['activity_details'] ) ? $center['activity_details'] : rs_get_center_detailed_activities( $center );
     $center_activities = rs_filter_center_activities( $raw_acts, !empty($center['name']) ? $center['name'] : '' );
-    $center_op_hours   = ! empty( $center['operation_hours'] ) ? $center['operation_hours'] : rs_get_center_op_hours( $center );
+    if ( ! empty( $yp_names_lower ) && ! empty( $center_activities ) ) {
+        $center_activities = array_values( array_filter( $center_activities, function( $act ) use ( $yp_names_lower ) {
+            return ! in_array( strtolower( trim( $act['name'] ?? '' ) ), $yp_names_lower, true );
+        } ) );
+    }
+    $center_op_hours_list = ! empty( $center['operating_hours_list'] ) && is_array( $center['operating_hours_list'] ) ? $center['operating_hours_list'] : array();
+    $center_op_hours      = ! empty( $center['operation_hours'] ) ? $center['operation_hours'] : rs_get_center_op_hours( $center );
 ?>
     <div class="rs-center-modal" id="center-modal-<?php echo esc_attr( $center['id'] ); ?>" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="center-modal-title-<?php echo esc_attr( $center['id'] ); ?>">
         <div class="rs-center-modal-backdrop" data-close-modal="true"></div>
@@ -609,7 +636,18 @@ unset( $c );
                         </span>
                         <div class="rs-spec-content">
                             <strong>Operation Hours</strong>
-                            <p><?php echo esc_html( $center_op_hours ); ?></p>
+                            <?php if ( ! empty( $center_op_hours_list ) ) : ?>
+                                <div class="rs-op-hours-list">
+                                    <?php foreach ( $center_op_hours_list as $oh_row ) : ?>
+                                        <div class="rs-op-hour-row">
+                                            <span class="rs-op-days"><?php echo esc_html( $oh_row['days_label'] ); ?></span>
+                                            <span class="rs-op-times"><?php echo esc_html( $oh_row['open_time'] . ' – ' . $oh_row['close_time'] ); ?></span>
+                                        </div>
+                                    <?php endforeach; ?>
+                                </div>
+                            <?php else : ?>
+                                <p><?php echo esc_html( $center_op_hours ); ?></p>
+                            <?php endif; ?>
                         </div>
                     </div>
 
@@ -670,11 +708,43 @@ unset( $c );
                     </div>
                 <?php endif; ?>
 
+                <!-- Yoga Programs & Batch Timings (Grouped by Yoga Program) -->
+                <?php if ( ! empty( $yoga_programs_grouped ) ) : ?>
+                    <div class="rs-center-modal-section">
+                        <div class="rs-center-modal-section-header">
+                            <div>
+                                <h3 class="rs-center-modal-section-title">Yoga Programs &amp; Batch Timings</h3>
+                                <p class="rs-center-modal-section-subtitle">Structured yoga programs and batch schedules conducted at this center.</p>
+                            </div>
+                        </div>
+                        <div class="rs-yoga-programs-grid">
+                            <?php foreach ( $yoga_programs_grouped as $yp ) : ?>
+                                <div class="rs-yoga-program-card">
+                                    <div class="rs-yoga-program-head">
+                                        <h4 class="rs-yoga-program-title"><?php echo esc_html( $yp['program_name'] ); ?></h4>
+                                        <span class="rs-center-act-badge"><?php echo esc_html( count( $yp['batches'] ) . ' ' . ( count( $yp['batches'] ) === 1 ? 'Batch' : 'Batches' ) ); ?></span>
+                                    </div>
+                                    <div class="rs-yoga-batch-list">
+                                        <?php foreach ( $yp['batches'] as $yb ) : ?>
+                                            <div class="rs-yoga-batch-row">
+                                                <span class="rs-yoga-batch-name"><?php echo esc_html( $yb['batch_name'] ); ?></span>
+                                                <span class="rs-yoga-batch-days"><?php echo esc_html( $yb['days_label'] ); ?></span>
+                                                <span class="rs-yoga-batch-time"><?php echo esc_html( $yb['start_time'] . ' – ' . $yb['end_time'] ); ?></span>
+                                            </div>
+                                        <?php endforeach; ?>
+                                    </div>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+                <?php endif; ?>
+
                 <!-- Detailed Activities Section with Batch Details Nested Inside Each Card -->
+                <?php if ( ! empty( $center_activities ) || empty( $yoga_programs_grouped ) ) : ?>
                 <div class="rs-center-modal-section">
                     <div class="rs-center-modal-section-header">
                         <div>
-                            <h3 class="rs-center-modal-section-title">Activities</h3>
+                            <h3 class="rs-center-modal-section-title"><?php echo ! empty( $yoga_programs_grouped ) ? 'Additional Activities' : 'Activities'; ?></h3>
                             <p class="rs-center-modal-section-subtitle">Certified yoga programs and classes conducted at this center along with complete batch details.</p>
                         </div>
                     </div>
@@ -734,6 +804,7 @@ unset( $c );
                         <?php endif; ?>
                     </div>
                 </div>
+                <?php endif; ?>
 
                 <!-- Facility Highlights -->
                 <div class="rs-center-modal-section">

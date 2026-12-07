@@ -120,27 +120,15 @@ if ( $view === 'create' ) :
             </div>
             <div>
                 <label class="radm-label" for="radm-start-time">
-                    Start Time <span class="req">*</span>
+                    Start Time (AM/PM) <span class="req">*</span>
                 </label>
-                <div class="radm-input-icon">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
-                         stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
-                    </svg>
-                    <input id="radm-start-time" name="start_time" type="time" class="radm-input" required>
-                </div>
+                <?php radm_render_time_picker_12h( 'radm-start-time', 'start_time', '6:00 AM', true ); ?>
             </div>
             <div>
                 <label class="radm-label" for="radm-end-time">
-                    End Time <span class="req">*</span>
+                    End Time (AM/PM) <span class="req">*</span>
                 </label>
-                <div class="radm-input-icon">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
-                         stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
-                    </svg>
-                    <input id="radm-end-time" name="end_time" type="time" class="radm-input" required>
-                </div>
+                <?php radm_render_time_picker_12h( 'radm-end-time', 'end_time', '8:00 AM', true ); ?>
             </div>
         </div>
 

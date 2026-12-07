@@ -259,17 +259,20 @@ function radm_enqueue_assets( string $hook ): void {
         [],
         null
     );
+    $radm_css_ver = file_exists( RADM_PLUGIN_DIR . 'assets/css/admin-portal.css' ) ? (string) filemtime( RADM_PLUGIN_DIR . 'assets/css/admin-portal.css' ) : RADM_VERSION;
+    $radm_js_ver  = file_exists( RADM_PLUGIN_DIR . 'assets/js/admin-portal.js' ) ? (string) filemtime( RADM_PLUGIN_DIR . 'assets/js/admin-portal.js' ) : RADM_VERSION;
+
     wp_enqueue_style(
         'radm-portal',
         RADM_PLUGIN_URL . 'assets/css/admin-portal.css',
         [ 'radm-inter-font' ],
-        RADM_VERSION
+        $radm_css_ver
     );
     wp_enqueue_script(
         'radm-portal',
         RADM_PLUGIN_URL . 'assets/js/admin-portal.js',
         [ 'jquery' ],
-        RADM_VERSION,
+        $radm_js_ver,
         true
     );
     wp_localize_script( 'radm-portal', 'RADMConfig', [

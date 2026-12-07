@@ -4,6 +4,41 @@
  * Fully integrated with WP Database and ACF
  */
 
+// ── Time Formatting Helper (12-Hour AM/PM) ──────────────────────────────────
+
+if ( ! function_exists( 'rs_format_time_12h' ) ) {
+    function rs_format_time_12h( $raw ) {
+        $raw = trim( (string) $raw );
+        if ( $raw === '' ) {
+            return '';
+        }
+        if ( preg_match( '/^(\d{1,2})[:\.](\d{2})(?::\d{2})?\s*(AM|PM)?$/i', $raw, $m ) ) {
+            $hour = (int) $m[1];
+            $min  = (int) $m[2];
+            if ( $min < 0 || $min > 59 ) {
+                return $raw;
+            }
+            $ampm = isset( $m[3] ) ? strtoupper( $m[3] ) : '';
+            if ( $ampm !== '' ) {
+                if ( $hour < 1 || $hour > 12 ) {
+                    return $raw;
+                }
+                return sprintf( '%d:%02d %s', $hour, $min, $ampm );
+            }
+            if ( $hour < 0 || $hour > 23 ) {
+                return $raw;
+            }
+            $period = $hour >= 12 ? 'PM' : 'AM';
+            $h12    = $hour % 12;
+            if ( $h12 === 0 ) {
+                $h12 = 12;
+            }
+            return sprintf( '%d:%02d %s', $h12, $min, $period );
+        }
+        return $raw;
+    }
+}
+
 // ── Centers ──────────────────────────────────────────────────────────────────
 
 function rs_get_centers( $zone_slug = '' ) {
@@ -122,6 +157,90 @@ function rs_get_centers( $zone_slug = '' ) {
         $lat = floatval($lat ?: 12.9716);
         $lng = floatval($lng ?: 77.5946);
         $hours = get_field('hours', $p->ID) ?: (get_post_meta($p->ID, 'hours', true) ?: 'Please refer to batch timings');
+        $raw_op_hours = get_post_meta($p->ID, '_ry_operating_hours', true);
+        $operating_hours_list = array();
+        if ( is_array($raw_op_hours) && !empty($raw_op_hours) ) {
+            foreach ( $raw_op_hours as $oh_row ) {
+                if ( !is_array($oh_row) ) continue;
+                $o_time = rs_format_time_12h($oh_row['open_time'] ?? '');
+                $c_time = rs_format_time_12h($oh_row['close_time'] ?? '');
+                $d_lbl  = trim((string)($oh_row['days_label'] ?? ''));
+                if ( $d_lbl && $o_time && $c_time ) {
+                    $operating_hours_list[] = array(
+                        'day_mode'   => $oh_row['day_mode'] ?? 'custom',
+                        'days'       => is_array($oh_row['days'] ?? null) ? $oh_row['days'] : array(),
+                        'days_label' => $d_lbl,
+                        'open_time'  => $o_time,
+                        'close_time' => $c_time,
+                    );
+                }
+            }
+            if ( !empty($operating_hours_list) ) {
+                $op_parts = array();
+                foreach ( $operating_hours_list as $oh_item ) {
+                    $op_parts[] = $oh_item['days_label'] . ': ' . $oh_item['open_time'] . ' – ' . $oh_item['close_time'];
+                }
+                $hours = implode(' | ', $op_parts);
+            }
+        }
+
+        $raw_yoga_programs = get_post_meta($p->ID, '_ry_yoga_programs', true);
+        $yoga_programs = array();
+        if ( is_array($raw_yoga_programs) && !empty($raw_yoga_programs) ) {
+            foreach ( $raw_yoga_programs as $yp_item ) {
+                if ( !is_array($yp_item) || empty($yp_item['program_name']) ) continue;
+                $yp_name = trim((string)$yp_item['program_name']);
+                $yp_batches = array();
+                if ( !empty($yp_item['batches']) && is_array($yp_item['batches']) ) {
+                    foreach ( $yp_item['batches'] as $yb ) {
+                        if ( !is_array($yb) ) continue;
+                        $bs = rs_format_time_12h($yb['start_time'] ?? '');
+                        $be = rs_format_time_12h($yb['end_time'] ?? '');
+                        $bd = trim((string)($yb['days_label'] ?? ''));
+                        $bn = trim((string)($yb['batch_name'] ?? ''));
+                        if ( $bn && $bd && $bs && $be ) {
+                            $yp_batches[] = array(
+                                'batch_name' => $bn,
+                                'days_label' => $bd,
+                                'start_time' => $bs,
+                                'end_time'   => $be,
+                            );
+                        }
+                    }
+                }
+                if ( !empty($yp_batches) ) {
+                    $yoga_programs[] = array(
+                        'program_name' => $yp_name,
+                        'batches'      => $yp_batches,
+                    );
+                    if ( !in_array($yp_name, $programs, true) ) {
+                        $programs[] = $yp_name;
+                    }
+                }
+            }
+        }
+
+        $timing_mode = 'both';
+        $timing_label = 'Morning & Evening';
+        if ( !empty($operating_hours_list) ) {
+            $first_oh = $operating_hours_list[0];
+            $timing_label = $first_oh['days_label'] . ': ' . $first_oh['open_time'] . ' – ' . $first_oh['close_time'];
+            if ( count($operating_hours_list) > 1 ) {
+                $timing_label .= ' (+' . (count($operating_hours_list) - 1) . ' more)';
+            }
+        } elseif ( $hours && $hours !== 'Please refer to batch timings' ) {
+            $timing_label = $hours;
+        }
+        $has_morning = false;
+        $has_evening = false;
+        foreach ( $yoga_programs as $yp ) {
+            foreach ( $yp['batches'] as $yb ) {
+                if ( stripos($yb['start_time'], 'AM') !== false ) $has_morning = true;
+                if ( stripos($yb['start_time'], 'PM') !== false || stripos($yb['end_time'], 'PM') !== false ) $has_evening = true;
+            }
+        }
+        if ( $has_morning && !$has_evening ) $timing_mode = 'morning';
+        elseif ( $has_evening && !$has_morning ) $timing_mode = 'evening';
         $phone = get_field('phone', $p->ID) ?: (get_post_meta($p->ID, 'phone', true) ?: '');
         $email = get_field('email', $p->ID) ?: (get_post_meta($p->ID, 'email', true) ?: 'info@rashtrotthana.org');
         $area = get_field('area', $p->ID) ?: (get_post_meta($p->ID, 'area', true) ?: '');
@@ -281,8 +400,10 @@ function rs_get_centers( $zone_slug = '' ) {
             'lng' => $lng,
             'phone' => $phone,
             'hours' => $hours,
-            'timing' => 'both',
-            'timing_label' => 'Morning & Evening',
+            'operating_hours_list' => $operating_hours_list,
+            'yoga_programs' => $yoga_programs,
+            'timing' => $timing_mode,
+            'timing_label' => $timing_label,
             'programs' => $programs,
             'activities' => $act_tags,
             'address' => $address,
@@ -738,9 +859,9 @@ function rs_get_events( $type = '' ) {
         
         $time = get_field('event_time', $p->ID);
         if (!$time) {
-            $start = get_post_meta($p->ID, '_ry_start_time', true);
-            $end = get_post_meta($p->ID, '_ry_end_time', true);
-            $time = ($start && $end) ? "$start - $end" : "6:00 AM - 9:00 AM";
+            $start = rs_format_time_12h(get_post_meta($p->ID, '_ry_start_time', true));
+            $end = rs_format_time_12h(get_post_meta($p->ID, '_ry_end_time', true));
+            $time = ($start && $end) ? "$start – $end" : "6:00 AM – 9:00 AM";
         }
         
         $img = get_the_post_thumbnail_url($p->ID, 'large') ?: get_post_meta($p->ID, '_ry_image_url', true);

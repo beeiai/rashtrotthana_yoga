@@ -540,6 +540,401 @@ function radm_save_event_registration_meta( int $post_id, array $source ) {
 }
 
 /**
+ * Normalizes a 24-hour ("18:30", "06:00") or 12-hour ("06:30 pm") time string
+ * into strict 12-hour AM/PM format (e.g. "6:30 PM", "6:00 AM").
+ */
+function radm_format_time_12h( string $raw ): string {
+    $raw = trim( $raw );
+    if ( $raw === '' ) {
+        return '';
+    }
+    if ( preg_match( '/^(\d{1,2})[:\.](\d{2})(?::\d{2})?\s*(AM|PM)?$/i', $raw, $m ) ) {
+        $hour = (int) $m[1];
+        $min  = (int) $m[2];
+        if ( $min < 0 || $min > 59 ) {
+            return '';
+        }
+        $ampm = isset( $m[3] ) ? strtoupper( $m[3] ) : '';
+        if ( $ampm !== '' ) {
+            if ( $hour < 1 || $hour > 12 ) {
+                return '';
+            }
+            return sprintf( '%d:%02d %s', $hour, $min, $ampm );
+        }
+        if ( $hour < 0 || $hour > 23 ) {
+            return '';
+        }
+        $period = $hour >= 12 ? 'PM' : 'AM';
+        $h12    = $hour % 12;
+        if ( $h12 === 0 ) {
+            $h12 = 12;
+        }
+        return sprintf( '%d:%02d %s', $h12, $min, $period );
+    }
+    return '';
+}
+
+/**
+ * Converts a 12-hour AM/PM string (or 24h) to minutes since midnight for comparisons.
+ * Returns -1 if unparseable.
+ */
+function radm_time_to_minutes( string $raw ): int {
+    $t12 = radm_format_time_12h( $raw );
+    if ( $t12 === '' || ! preg_match( '/^(\d{1,2}):(\d{2})\s+(AM|PM)$/', $t12, $m ) ) {
+        return -1;
+    }
+    $h = (int) $m[1];
+    $min = (int) $m[2];
+    if ( $m[3] === 'AM' ) {
+        if ( $h === 12 ) $h = 0;
+    } else {
+        if ( $h !== 12 ) $h += 12;
+    }
+    return $h * 60 + $min;
+}
+
+/**
+ * Formats selected days + mode into a clean readable label (e.g. "Monday–Friday" or "Mon–Sat").
+ */
+function radm_format_days_label( string $day_mode, array $days, bool $compact = false ): string {
+    $day_map = [
+        'Mon' => 'Monday',
+        'Tue' => 'Tuesday',
+        'Wed' => 'Wednesday',
+        'Thu' => 'Thursday',
+        'Fri' => 'Friday',
+        'Sat' => 'Saturday',
+        'Sun' => 'Sunday',
+    ];
+    $order = array_keys( $day_map );
+
+    if ( $day_mode === 'weekdays' ) {
+        return $compact ? 'Mon–Fri' : 'Monday–Friday';
+    }
+    if ( $day_mode === 'weekends' ) {
+        return $compact ? 'Sat–Sun' : 'Saturday–Sunday';
+    }
+
+    $clean = [];
+    foreach ( $order as $code ) {
+        if ( in_array( $code, $days, true ) ) {
+            $clean[] = $code;
+        }
+    }
+    if ( empty( $clean ) ) {
+        return '';
+    }
+    if ( count( $clean ) === 7 ) {
+        return $compact ? 'Mon–Sun' : 'Monday–Sunday';
+    }
+    if ( count( $clean ) === 1 ) {
+        return $compact ? $clean[0] : $day_map[ $clean[0] ];
+    }
+
+    $indices = array_map( static function ( $d ) use ( $order ) {
+        return (int) array_search( $d, $order, true );
+    }, $clean );
+    $is_contiguous = true;
+    for ( $i = 1, $cnt = count( $indices ); $i < $cnt; $i++ ) {
+        if ( $indices[ $i ] !== $indices[ $i - 1 ] + 1 ) {
+            $is_contiguous = false;
+            break;
+        }
+    }
+
+    if ( $is_contiguous ) {
+        $first = $clean[0];
+        $last  = $clean[ count( $clean ) - 1 ];
+        return $compact
+            ? ( $first . '–' . $last )
+            : ( $day_map[ $first ] . '–' . $day_map[ $last ] );
+    }
+
+    return implode( ', ', $clean );
+}
+
+/**
+ * Normalizes a day array from preset/custom selection.
+ */
+function radm_normalize_days_array( string $day_mode, $raw_days ): array {
+    $valid = [ 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun' ];
+    if ( $day_mode === 'weekdays' ) {
+        return [ 'Mon', 'Tue', 'Wed', 'Thu', 'Fri' ];
+    }
+    if ( $day_mode === 'weekends' ) {
+        return [ 'Sat', 'Sun' ];
+    }
+    $out = [];
+    if ( is_array( $raw_days ) ) {
+        foreach ( $valid as $d ) {
+            foreach ( $raw_days as $rd ) {
+                if ( strcasecmp( trim( (string) $rd ), $d ) === 0 ) {
+                    $out[] = $d;
+                    break;
+                }
+            }
+        }
+    }
+    return $out;
+}
+
+/**
+ * Sanitizes Center Operating Hours repeater payload.
+ * Returns normalized list, or WP_Error on validation failure.
+ */
+function radm_sanitize_operating_hours( $raw_input ) {
+    if ( is_string( $raw_input ) ) {
+        $decoded = json_decode( wp_unslash( $raw_input ), true );
+    } elseif ( is_array( $raw_input ) ) {
+        $decoded = $raw_input;
+    } else {
+        $decoded = [];
+    }
+    if ( ! is_array( $decoded ) ) {
+        return [];
+    }
+
+    $clean = [];
+    foreach ( $decoded as $idx => $row ) {
+        if ( ! is_array( $row ) ) {
+            continue;
+        }
+        $day_mode = in_array( $row['day_mode'] ?? 'weekdays', [ 'weekdays', 'weekends', 'custom' ], true )
+            ? $row['day_mode']
+            : 'custom';
+        $days       = radm_normalize_days_array( $day_mode, $row['days'] ?? [] );
+        $open_time  = radm_format_time_12h( (string) ( $row['open_time'] ?? '' ) );
+        $close_time = radm_format_time_12h( (string) ( $row['close_time'] ?? '' ) );
+
+        if ( empty( $days ) ) {
+            return new \WP_Error( 'invalid_op_days', 'Please select at least one day for operating hours row #' . ( $idx + 1 ) . '.' );
+        }
+        if ( $open_time === '' || $close_time === '' ) {
+            return new \WP_Error( 'invalid_op_time', 'Please choose valid AM/PM opening and closing times for operating hours row #' . ( $idx + 1 ) . '.' );
+        }
+        if ( radm_time_to_minutes( $open_time ) >= radm_time_to_minutes( $close_time ) ) {
+            return new \WP_Error( 'invalid_op_range', 'Closing time must be later than opening time for operating hours row #' . ( $idx + 1 ) . '.' );
+        }
+
+        $clean[] = [
+            'day_mode'   => $day_mode,
+            'days'       => $days,
+            'days_label' => radm_format_days_label( $day_mode, $days, false ),
+            'open_time'  => $open_time,
+            'close_time' => $close_time,
+        ];
+    }
+
+    return $clean;
+}
+
+/**
+ * Builds a clean single-line/multi-part summary string from structured operating hours.
+ */
+function radm_build_operating_hours_summary( array $schedules ): string {
+    $parts = [];
+    foreach ( $schedules as $row ) {
+        $lbl   = $row['days_label'] ?? '';
+        $open  = $row['open_time'] ?? '';
+        $close = $row['close_time'] ?? '';
+        if ( $lbl && $open && $close ) {
+            $parts[] = $lbl . ': ' . $open . ' – ' . $close;
+        }
+    }
+    return implode( ' | ', $parts );
+}
+
+/**
+ * Parses legacy plain-text `hours` strings into structured operating schedules when possible.
+ */
+function radm_parse_legacy_hours_to_schedules( string $hours_str ): array {
+    $hours_str = trim( $hours_str );
+    if ( $hours_str === '' ) {
+        return [];
+    }
+    $valid_days = [ 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun' ];
+    $day_lookup = [
+        'mon' => 'Mon', 'monday' => 'Mon',
+        'tue' => 'Tue', 'tues' => 'Tue', 'tuesday' => 'Tue',
+        'wed' => 'Wed', 'wednesday' => 'Wed',
+        'thu' => 'Thu', 'thur' => 'Thu', 'thurs' => 'Thu', 'thursday' => 'Thu',
+        'fri' => 'Fri', 'friday' => 'Fri',
+        'sat' => 'Sat', 'saturday' => 'Sat',
+        'sun' => 'Sun', 'sunday' => 'Sun',
+    ];
+
+    $segments = preg_split( '/\s*\|\s*/', $hours_str );
+    $parsed   = [];
+    foreach ( $segments as $seg ) {
+        if ( ! preg_match( '/(\d{1,2}[:\.]\d{2}\s*(?:AM|PM)?)\s*[-–to]+\s*(\d{1,2}[:\.]\d{2}\s*(?:AM|PM)?)/i', $seg, $tm ) ) {
+            continue;
+        }
+        $open_12  = radm_format_time_12h( $tm[1] );
+        $close_12 = radm_format_time_12h( $tm[2] );
+        if ( $open_12 === '' || $close_12 === '' ) {
+            continue;
+        }
+
+        $prefix = trim( preg_replace( '/:?\s*$/', '', substr( $seg, 0, strpos( $seg, $tm[0] ) ) ) );
+        $low    = strtolower( $prefix );
+        $days   = [];
+        $mode   = 'custom';
+
+        if ( strpos( $low, 'weekday' ) !== false || preg_match( '/\bmon(?:day)?\s*[-–to]+\s*fri(?:day)?\b/i', $low ) ) {
+            $mode = 'weekdays';
+            $days = [ 'Mon', 'Tue', 'Wed', 'Thu', 'Fri' ];
+        } elseif ( strpos( $low, 'weekend' ) !== false || preg_match( '/\bsat(?:urday)?\s*[-–to]+\s*sun(?:day)?\b/i', $low ) ) {
+            $mode = 'weekends';
+            $days = [ 'Sat', 'Sun' ];
+        } elseif ( preg_match( '/\b([a-z]+)\s*[-–to]+\s*([a-z]+)\b/i', $low, $dm )
+            && isset( $day_lookup[ strtolower( $dm[1] ) ], $day_lookup[ strtolower( $dm[2] ) ] ) ) {
+            $i1 = (int) array_search( $day_lookup[ strtolower( $dm[1] ) ], $valid_days, true );
+            $i2 = (int) array_search( $day_lookup[ strtolower( $dm[2] ) ], $valid_days, true );
+            if ( $i1 <= $i2 ) {
+                $days = array_slice( $valid_days, $i1, $i2 - $i1 + 1 );
+            }
+        } else {
+            foreach ( $day_lookup as $k => $code ) {
+                if ( preg_match( '/\b' . preg_quote( $k, '/' ) . '\b/i', $low ) && ! in_array( $code, $days, true ) ) {
+                    $days[] = $code;
+                }
+            }
+        }
+        if ( empty( $days ) ) {
+            $mode = 'weekdays';
+            $days = [ 'Mon', 'Tue', 'Wed', 'Thu', 'Fri' ];
+        }
+        $parsed[] = [
+            'day_mode'   => $mode,
+            'days'       => $days,
+            'days_label' => radm_format_days_label( $mode, $days, false ),
+            'open_time'  => $open_12,
+            'close_time' => $close_12,
+        ];
+    }
+
+    return $parsed;
+}
+
+/**
+ * Sanitizes Yoga Programs & Batches repeater payload.
+ * Returns normalized list, or WP_Error on validation failure.
+ */
+function radm_sanitize_yoga_programs( $raw_input ) {
+    if ( is_string( $raw_input ) ) {
+        $decoded = json_decode( wp_unslash( $raw_input ), true );
+    } elseif ( is_array( $raw_input ) ) {
+        $decoded = $raw_input;
+    } else {
+        $decoded = [];
+    }
+    if ( ! is_array( $decoded ) ) {
+        return [];
+    }
+
+    $clean_programs = [];
+    foreach ( $decoded as $p_idx => $prog ) {
+        if ( ! is_array( $prog ) ) {
+            continue;
+        }
+        $prog_name = sanitize_text_field( (string) ( $prog['program_name'] ?? '' ) );
+        $batches_in = isset( $prog['batches'] ) && is_array( $prog['batches'] ) ? $prog['batches'] : [];
+        if ( $prog_name === '' && empty( $batches_in ) ) {
+            continue;
+        }
+        if ( $prog_name === '' ) {
+            return new \WP_Error( 'invalid_prog_name', 'Please enter a Yoga Program name for program #' . ( $p_idx + 1 ) . '.' );
+        }
+
+        $clean_batches = [];
+        foreach ( $batches_in as $b_idx => $batch ) {
+            if ( ! is_array( $batch ) ) {
+                continue;
+            }
+            $batch_name = sanitize_text_field( (string) ( $batch['batch_name'] ?? '' ) );
+            $day_mode   = in_array( $batch['day_mode'] ?? 'weekdays', [ 'weekdays', 'weekends', 'custom' ], true )
+                ? $batch['day_mode']
+                : 'custom';
+            $days       = radm_normalize_days_array( $day_mode, $batch['days'] ?? [] );
+            $start_time = radm_format_time_12h( (string) ( $batch['start_time'] ?? '' ) );
+            $end_time   = radm_format_time_12h( (string) ( $batch['end_time'] ?? '' ) );
+
+            if ( $batch_name === '' ) {
+                return new \WP_Error( 'invalid_batch_name', 'Please enter a Batch name under "' . $prog_name . '".' );
+            }
+            if ( empty( $days ) ) {
+                return new \WP_Error( 'invalid_batch_days', 'Please select at least one day for "' . $prog_name . ' — ' . $batch_name . '".' );
+            }
+            if ( $start_time === '' || $end_time === '' ) {
+                return new \WP_Error( 'invalid_batch_time', 'Please choose valid AM/PM start and end times for "' . $prog_name . ' — ' . $batch_name . '".' );
+            }
+            if ( radm_time_to_minutes( $start_time ) >= radm_time_to_minutes( $end_time ) ) {
+                return new \WP_Error( 'invalid_batch_range', 'End time must be later than start time for "' . $prog_name . ' — ' . $batch_name . '".' );
+            }
+
+            $clean_batches[] = [
+                'batch_name' => $batch_name,
+                'day_mode'   => $day_mode,
+                'days'       => $days,
+                'days_label' => radm_format_days_label( $day_mode, $days, true ),
+                'start_time' => $start_time,
+                'end_time'   => $end_time,
+            ];
+        }
+
+        if ( empty( $clean_batches ) ) {
+            return new \WP_Error( 'empty_prog_batches', 'Please add at least one batch under "' . $prog_name . '" (or remove the empty program).' );
+        }
+
+        $clean_programs[] = [
+            'program_name' => $prog_name,
+            'batches'      => $clean_batches,
+        ];
+    }
+
+    return $clean_programs;
+}
+
+/**
+ * Renders a reusable 12-hour AM/PM time selector synchronized with a hidden input.
+ */
+function radm_render_time_picker_12h( string $id, string $name, string $default_time = '6:00 AM', bool $required = false ): void {
+    $norm = radm_format_time_12h( $default_time ) ?: '6:00 AM';
+    preg_match( '/^(\d{1,2}):(\d{2})\s+(AM|PM)$/', $norm, $m );
+    $def_h    = isset( $m[1] ) ? (int) $m[1] : 6;
+    $def_min  = isset( $m[2] ) ? $m[2] : '00';
+    $def_ampm = isset( $m[3] ) ? $m[3] : 'AM';
+    ?>
+    <div class="radm-time12-picker" data-time-target="<?php echo esc_attr( $id ); ?>">
+        <input type="hidden"
+               id="<?php echo esc_attr( $id ); ?>"
+               name="<?php echo esc_attr( $name ); ?>"
+               value="<?php echo esc_attr( $norm ); ?>"
+               class="radm-time12-hidden"
+               <?php echo $required ? 'required' : ''; ?> />
+        <select class="radm-select radm-time12-hour" aria-label="Hour" onchange="radmSyncTimePicker12h(this)">
+            <?php for ( $h = 1; $h <= 12; $h++ ) : ?>
+                <option value="<?php echo esc_attr( $h ); ?>" <?php selected( $def_h, $h ); ?>><?php echo esc_html( $h ); ?></option>
+            <?php endfor; ?>
+        </select>
+        <span class="radm-time12-sep" aria-hidden="true">:</span>
+        <select class="radm-select radm-time12-min" aria-label="Minute" onchange="radmSyncTimePicker12h(this)">
+            <?php for ( $min = 0; $min < 60; $min += 5 ) : $ms = sprintf( '%02d', $min ); ?>
+                <option value="<?php echo esc_attr( $ms ); ?>" <?php selected( $def_min, $ms ); ?>><?php echo esc_html( $ms ); ?></option>
+            <?php endfor; ?>
+            <?php if ( ( (int) $def_min ) % 5 !== 0 ) : ?>
+                <option value="<?php echo esc_attr( $def_min ); ?>" selected><?php echo esc_html( $def_min ); ?></option>
+            <?php endif; ?>
+        </select>
+        <select class="radm-select radm-time12-ampm" aria-label="AM or PM" onchange="radmSyncTimePicker12h(this)">
+            <option value="AM" <?php selected( $def_ampm, 'AM' ); ?>>AM</option>
+            <option value="PM" <?php selected( $def_ampm, 'PM' ); ?>>PM</option>
+        </select>
+    </div>
+    <?php
+}
+
+/**
  * Outputs the full portal shell: sidebar + header + opens .radm-content.
  * Call radm_portal_footer() to close it.
  */
@@ -560,19 +955,27 @@ window.RADMConfig = window.RADMConfig || {
     user:    <?php echo wp_json_encode( wp_get_current_user()->display_name ); ?>
 };
 </script>
-<div class="radm-portal">
+<div class="radm-portal" id="radm-portal">
+    <div class="radm-sidebar-backdrop" id="radm-sidebar-backdrop" aria-hidden="true"></div>
 
     <!-- ░░ SIDEBAR ░░ -->
-    <aside class="radm-sidebar">
+    <aside class="radm-sidebar" id="radm-sidebar" aria-label="Portal Navigation">
 
         <?php
         $org_logo_url = get_option( 'radm_org_logo', '' );
         $theme_logo   = get_template_directory_uri() . '/assets/images/rashtrotthana-group-logo.png';
         $display_logo = ! empty( $org_logo_url ) ? $org_logo_url : $theme_logo;
         ?>
-        <a href="<?php echo esc_url( $portal_home ); ?>" class="radm-logo" style="padding: 16px 18px; display: flex; align-items: center; justify-content: center; min-height: 64px; background: #ffffff;">
-            <img src="<?php echo esc_url( $display_logo ); ?>" alt="Rashtrotthana Yoga" style="max-height: 44px; max-width: 100%; object-fit: contain;" />
-        </a>
+        <div class="radm-sidebar-brand">
+            <a href="<?php echo esc_url( $portal_home ); ?>" class="radm-logo" title="Rashtrotthana Yoga">
+                <img src="<?php echo esc_url( $display_logo ); ?>" alt="Rashtrotthana Yoga" />
+            </a>
+            <button type="button" class="radm-sidebar-close" id="radm-sidebar-close" aria-label="Close navigation menu">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18">
+                    <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+                </svg>
+            </button>
+        </div>
 
         <nav class="radm-nav">
             <?php
@@ -592,12 +995,12 @@ window.RADMConfig = window.RADMConfig || {
                     $active = ( $current_page === $item['slug'] ) ? ' active' : '';
                 }
             ?>
-            <a href="<?php echo esc_url( $url ); ?>" class="radm-nav-item<?php echo $active; ?>">
+            <a href="<?php echo esc_url( $url ); ?>" class="radm-nav-item<?php echo $active; ?>" title="<?php echo esc_attr( $item['label'] ); ?>">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
                      stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <?php echo $item['icon']; ?>
                 </svg>
-                <?php echo esc_html( $item['label'] ); ?>
+                <span class="radm-nav-label"><?php echo esc_html( $item['label'] ); ?></span>
             </a>
             <?php if ( $mod_key === 'pages' ) : 
                 $cur_sec = sanitize_key( $_GET['section'] ?? 'centers' );
@@ -645,8 +1048,15 @@ window.RADMConfig = window.RADMConfig || {
 
         <header class="radm-header">
             <div class="radm-header-left">
-                <h1><?php echo esc_html( $page_title ); ?></h1>
-                <p><?php echo esc_html( $page_subtitle ); ?></p>
+                <button type="button" class="radm-sidebar-toggle" id="radm-sidebar-toggle" aria-label="Toggle sidebar navigation" aria-controls="radm-sidebar" aria-expanded="false" title="Toggle Sidebar">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="20" height="20">
+                        <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+                    </svg>
+                </button>
+                <div class="radm-header-titles">
+                    <h1><?php echo esc_html( $page_title ); ?></h1>
+                    <p><?php echo esc_html( $page_subtitle ); ?></p>
+                </div>
             </div>
             <div class="radm-header-right">
                 <span class="radm-header-date" id="radm-date"></span>

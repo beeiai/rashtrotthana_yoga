@@ -73,8 +73,8 @@ $all_roles   = radm_get_all_roles();
     </div>
 
     <!-- ── Staff Users & Permissions Table ── -->
-    <div class="radm-card" style="padding: 0; overflow: visible;">
-        <div class="radm-table-responsive" style="overflow: visible; min-height: 280px;">
+    <div class="radm-card radm-card--table" style="padding: 0;">
+        <div class="radm-table-responsive" style="min-height: 280px;">
             <table class="radm-table radm-roles-table">
                 <thead>
                     <tr>
@@ -121,8 +121,8 @@ $all_roles   = radm_get_all_roles();
     </div>
 
     <!-- ── Roles Table ── -->
-    <div class="radm-card" style="padding: 0; overflow: visible;">
-        <div class="radm-table-responsive" style="overflow: visible; min-height: 240px;">
+    <div class="radm-card radm-card--table" style="padding: 0;">
+        <div class="radm-table-responsive" style="min-height: 240px;">
             <table class="radm-table radm-custom-roles-table">
                 <thead>
                     <tr>
@@ -291,7 +291,7 @@ $all_roles   = radm_get_all_roles();
         <form id="radm-create-user-form">
             <div class="radm-modal-body" style="padding: 20px 24px; display: flex; flex-direction: column; gap: 14px;">
                 
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+                <div class="radm-modal-grid-2">
                     <div class="radm-form-group">
                         <label class="radm-label">Full Name <span style="color:#ef4444;">*</span></label>
                         <input type="text" id="radm-cu-name" class="radm-input" placeholder="e.g. Ramesh Kumar" required />
@@ -302,7 +302,7 @@ $all_roles   = radm_get_all_roles();
                     </div>
                 </div>
 
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+                <div class="radm-modal-grid-2">
                     <div class="radm-form-group">
                         <label class="radm-label">Username <span style="color:#ef4444;">*</span></label>
                         <input type="text" id="radm-cu-username" class="radm-input" placeholder="e.g. ramesh_k" required />
@@ -465,7 +465,7 @@ $all_roles   = radm_get_all_roles();
         <form id="radm-create-role-form">
             <div class="radm-modal-body" style="padding: 20px 24px; display: flex; flex-direction: column; gap: 16px;">
                 
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+                <div class="radm-modal-grid-2">
                     <div class="radm-form-group">
                         <label class="radm-label">Role Display Name <span style="color:#ef4444;">*</span></label>
                         <input type="text" id="radm-cr-name" class="radm-input" placeholder="e.g. Camp Coordinator" required />
@@ -478,7 +478,7 @@ $all_roles   = radm_get_all_roles();
 
                 <!-- Attached Access Rights (Modules Checklist) -->
                 <div class="radm-form-group">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; flex-wrap: wrap;">
                         <label class="radm-label" style="margin-bottom: 0; font-weight: 600;">Attach Module Access Rights <span style="color:#ef4444;">*</span></label>
                         <div style="display: flex; gap: 10px;">
                             <button type="button" id="radm-cr-select-all-mods" style="background: none; border: none; color: var(--radm-green-primary); font-size: 12px; font-weight: 600; cursor: pointer; padding: 0;">Select All</button>
@@ -486,7 +486,7 @@ $all_roles   = radm_get_all_roles();
                             <button type="button" id="radm-cr-clear-all-mods" style="background: none; border: none; color: var(--radm-text-muted); font-size: 12px; font-weight: 600; cursor: pointer; padding: 0;">Clear All</button>
                         </div>
                     </div>
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-height: 200px; overflow-y: auto; border: 1px solid var(--radm-border); border-radius: 8px; padding: 12px; background: #fafafa;">
+                    <div class="radm-modal-grid-2 radm-modules-checklist-grid">
                         <?php foreach ( $all_modules as $m_k => $m_v ) : ?>
                             <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; padding: 4px; border-radius: 4px;">
                                 <input type="checkbox" name="radm_cr_mod_check" value="<?php echo esc_attr( $m_k ); ?>" <?php checked( $m_k, 'dashboard' ); ?> />

@@ -161,8 +161,8 @@ function radm_ajax_get_events(): void {
             'name'            => $post->post_title,
             'date'            => $event_date ? date( 'd M Y', strtotime( $event_date ) ) : '—',
             'date_raw'        => $event_date,
-            'start_time'    => $start_time,
-            'end_time'      => $end_time,
+            'start_time'    => radm_format_time_12h( (string) $start_time ) ?: $start_time,
+            'end_time'      => radm_format_time_12h( (string) $end_time ) ?: $end_time,
             'reg_last_date' => $reg_last_date,
             'registration_open' => (bool) $is_open,
             'centers'       => is_array( $centers ) ? $centers : [],
@@ -189,8 +189,10 @@ function radm_ajax_create_event(): void {
     $name              = sanitize_text_field( $_POST['event_name'] ?? '' );
     $description       = sanitize_textarea_field( $_POST['event_description'] ?? '' );
     $event_date        = sanitize_text_field( $_POST['event_date'] ?? '' );
-    $start_time        = sanitize_text_field( $_POST['start_time'] ?? '' );
-    $end_time          = sanitize_text_field( $_POST['end_time'] ?? '' );
+    $raw_start         = sanitize_text_field( $_POST['start_time'] ?? '' );
+    $raw_end           = sanitize_text_field( $_POST['end_time'] ?? '' );
+    $start_time        = radm_format_time_12h( $raw_start ) ?: $raw_start;
+    $end_time          = radm_format_time_12h( $raw_end ) ?: $raw_end;
     $reg_last_date     = sanitize_text_field( $_POST['reg_last_date'] ?? '' );
     $reg_open          = ! empty( $_POST['registration_open'] ) ? 1 : 0;
     $centers           = isset( $_POST['centers'] ) && is_array( $_POST['centers'] )
@@ -288,10 +290,12 @@ function radm_ajax_update_event(): void {
 
     // Optionally update other meta if passed
     if ( isset( $_POST['start_time'] ) ) {
-        update_post_meta( $post_id, '_ry_start_time', sanitize_text_field( $_POST['start_time'] ) );
+        $raw_s = sanitize_text_field( $_POST['start_time'] );
+        update_post_meta( $post_id, '_ry_start_time', radm_format_time_12h( $raw_s ) ?: $raw_s );
     }
     if ( isset( $_POST['end_time'] ) ) {
-        update_post_meta( $post_id, '_ry_end_time', sanitize_text_field( $_POST['end_time'] ) );
+        $raw_e = sanitize_text_field( $_POST['end_time'] );
+        update_post_meta( $post_id, '_ry_end_time', radm_format_time_12h( $raw_e ) ?: $raw_e );
     }
     if ( isset( $_POST['reg_last_date'] ) ) {
         update_post_meta( $post_id, '_ry_reg_last_date', sanitize_text_field( $_POST['reg_last_date'] ) );
@@ -2168,7 +2172,6 @@ function radm_ajax_save_content_center(): void {
     $zone          = sanitize_text_field( $_POST['zone'] ?? 'South Bengaluru' );
     $phone         = sanitize_text_field( $_POST['phone'] ?? '' );
     $email         = sanitize_email( $_POST['email'] ?? '' );
-    $hours         = sanitize_text_field( $_POST['hours'] ?? '' );
     $address       = sanitize_textarea_field( $_POST['address'] ?? '' );
     $map_url       = esc_url_raw( $_POST['map_url'] ?? '' );
     $instagram_url = esc_url_raw( $_POST['instagram_url'] ?? '' );
@@ -2177,6 +2180,24 @@ function radm_ajax_save_content_center(): void {
     $image_url     = esc_url_raw( $_POST['image_url'] ?? '' );
     $attachment_id = absint( $_POST['attachment_id'] ?? 0 );
     $post_status   = in_array( $_POST['post_status'] ?? 'publish', [ 'publish', 'draft' ], true ) ? $_POST['post_status'] : 'publish';
+
+    // Validate & sanitize Section 1: Center Operating Hours
+    $has_op_json = isset( $_POST['operating_hours_json'] );
+    $op_hours_clean = $has_op_json ? radm_sanitize_operating_hours( $_POST['operating_hours_json'] ) : [];
+    if ( is_wp_error( $op_hours_clean ) ) {
+        wp_send_json_error( [ 'message' => $op_hours_clean->get_error_message() ] );
+    }
+
+    // Validate & sanitize Section 2: Yoga Programs & Batch Timings
+    $has_prog_json = isset( $_POST['yoga_programs_json'] );
+    $yoga_programs_clean = $has_prog_json ? radm_sanitize_yoga_programs( $_POST['yoga_programs_json'] ) : [];
+    if ( is_wp_error( $yoga_programs_clean ) ) {
+        wp_send_json_error( [ 'message' => $yoga_programs_clean->get_error_message() ] );
+    }
+
+    $hours = $has_op_json
+        ? radm_build_operating_hours_summary( $op_hours_clean )
+        : sanitize_text_field( $_POST['hours'] ?? '' );
 
     $existing_type = $post_id > 0 ? get_post_type( $post_id ) : '';
     $post_data = [
@@ -2203,6 +2224,12 @@ function radm_ajax_save_content_center(): void {
     update_post_meta( $saved_id, 'phone', $phone );
     update_post_meta( $saved_id, 'email', $email );
     update_post_meta( $saved_id, 'hours', $hours );
+    if ( $has_op_json ) {
+        update_post_meta( $saved_id, '_ry_operating_hours', $op_hours_clean );
+    }
+    if ( $has_prog_json ) {
+        update_post_meta( $saved_id, '_ry_yoga_programs', $yoga_programs_clean );
+    }
     update_post_meta( $saved_id, 'address', $address );
     update_post_meta( $saved_id, 'map_url', $map_url );
     update_post_meta( $saved_id, 'instagram_url', $instagram_url );
@@ -2230,15 +2257,42 @@ function radm_ajax_save_content_center(): void {
     $clean_acts = array_values( array_unique( $clean_acts ) );
     update_post_meta( $saved_id, '_ry_center_activities', $clean_acts );
 
-    // Update ACF repeater structure for programs so page-centers.php reflects them immediately
+    // Clean stale repeater meta keys before writing current programs
+    $old_prog_count = intval( get_post_meta( $saved_id, 'programs', true ) );
+    for ( $oi = 0; $oi < $old_prog_count; $oi++ ) {
+        foreach ( [ 'program_name', 'badge', 'days', 'timings', 'dates', 'desc' ] as $sub_key ) {
+            delete_post_meta( $saved_id, 'programs_' . $oi . '_' . $sub_key );
+        }
+    }
+
+    // Build repeater structure from Yoga Programs + Offered Activities so public pages & filters stay in sync
     $prog_repeater = [];
-    foreach ( $clean_acts as $idx => $act_name ) {
-        update_post_meta( $saved_id, 'programs_' . $idx . '_program_name', $act_name );
-        update_post_meta( $saved_id, 'programs_' . $idx . '_badge', 'Regular Batch' );
-        update_post_meta( $saved_id, 'programs_' . $idx . '_days', 'Monday to Saturday' );
-        update_post_meta( $saved_id, 'programs_' . $idx . '_timings', 'Morning & Evening Batches' );
-        update_post_meta( $saved_id, 'programs_' . $idx . '_dates', 'Ongoing Admissions' );
-        update_post_meta( $saved_id, 'programs_' . $idx . '_desc', 'Certified instruction in ' . $act_name );
+    $seen_prog_names = [];
+    if ( ! empty( $yoga_programs_clean ) ) {
+        foreach ( $yoga_programs_clean as $yp ) {
+            $pname    = $yp['program_name'];
+            $batches  = $yp['batches'] ?? [];
+            $days_arr = [];
+            $time_arr = [];
+            foreach ( $batches as $b ) {
+                $days_arr[] = $b['batch_name'] . ' (' . $b['days_label'] . ')';
+                $time_arr[] = $b['batch_name'] . ': ' . $b['start_time'] . ' – ' . $b['end_time'];
+            }
+            $prog_repeater[] = [
+                'program_name' => $pname,
+                'badge'        => count( $batches ) . ' Batch' . ( count( $batches ) !== 1 ? 'es' : '' ),
+                'days'         => implode( ', ', $days_arr ),
+                'timings'      => implode( ' | ', $time_arr ),
+                'dates'        => 'Ongoing Admissions',
+                'desc'         => 'Certified instruction in ' . $pname,
+            ];
+            $seen_prog_names[ strtolower( $pname ) ] = true;
+        }
+    }
+    foreach ( $clean_acts as $act_name ) {
+        if ( isset( $seen_prog_names[ strtolower( $act_name ) ] ) ) {
+            continue;
+        }
         $prog_repeater[] = [
             'program_name' => $act_name,
             'badge'        => 'Regular Batch',
@@ -2248,7 +2302,16 @@ function radm_ajax_save_content_center(): void {
             'desc'         => 'Certified instruction in ' . $act_name,
         ];
     }
-    update_post_meta( $saved_id, 'programs', count( $clean_acts ) );
+
+    foreach ( $prog_repeater as $idx => $p_item ) {
+        update_post_meta( $saved_id, 'programs_' . $idx . '_program_name', $p_item['program_name'] );
+        update_post_meta( $saved_id, 'programs_' . $idx . '_badge',        $p_item['badge'] );
+        update_post_meta( $saved_id, 'programs_' . $idx . '_days',         $p_item['days'] );
+        update_post_meta( $saved_id, 'programs_' . $idx . '_timings',      $p_item['timings'] );
+        update_post_meta( $saved_id, 'programs_' . $idx . '_dates',        $p_item['dates'] );
+        update_post_meta( $saved_id, 'programs_' . $idx . '_desc',         $p_item['desc'] );
+    }
+    update_post_meta( $saved_id, 'programs', count( $prog_repeater ) );
 
     // Also update ACF fields if ACF is installed
     if ( function_exists( 'update_field' ) ) {
@@ -2259,9 +2322,7 @@ function radm_ajax_save_content_center(): void {
         update_field( 'hours', $hours, $saved_id );
         update_field( 'address', $address, $saved_id );
         update_field( 'map_url', $map_url, $saved_id );
-        if ( ! empty( $prog_repeater ) ) {
-            update_field( 'programs', $prog_repeater, $saved_id );
-        }
+        update_field( 'programs', $prog_repeater, $saved_id );
     }
 
     // Bidirectional sync: ensure selected activities also list this center
@@ -2510,8 +2571,10 @@ function radm_ajax_save_content_event(): void {
     }
 
     $event_date    = sanitize_text_field( $_POST['event_date'] ?? '' );
-    $start_time    = sanitize_text_field( $_POST['start_time'] ?? '06:00' );
-    $end_time      = sanitize_text_field( $_POST['end_time'] ?? '08:00' );
+    $raw_start     = sanitize_text_field( $_POST['start_time'] ?? '6:00 AM' );
+    $raw_end       = sanitize_text_field( $_POST['end_time'] ?? '8:00 AM' );
+    $start_time    = radm_format_time_12h( $raw_start ) ?: '6:00 AM';
+    $end_time      = radm_format_time_12h( $raw_end ) ?: '8:00 AM';
     $venue         = sanitize_text_field( $_POST['venue'] ?? 'Rashtrotthana Central' );
     $reg_open      = isset( $_POST['registration_open'] ) ? ( ! empty( $_POST['registration_open'] ) ? 1 : 0 ) : 1;
     $content       = wp_kses_post( $_POST['content'] ?? '' );

@@ -123,7 +123,7 @@ $org_logo      = get_option( 'radm_org_logo', $default_logo );
             </button>
         </div>
 
-        <div class="radm-table-responsive" style="margin-top: 14px; border: 1px solid var(--radm-border); border-radius: 8px; overflow: hidden;">
+        <div class="radm-table-responsive" style="margin-top: 14px; border: 1px solid var(--radm-border); border-radius: 8px;">
             <table class="radm-table radm-centers-table">
                 <thead>
                     <tr>

@@ -1700,9 +1700,36 @@
         }
 
         // ── Actions Delegation (3-Dots Menu, View, Edit, Delete, Toggle Status) ──
+        function positionFloatingMenu( btn, menu ) {
+            if ( ! btn || ! menu ) return;
+            var rect = btn.getBoundingClientRect();
+            var estH = menu.offsetHeight || 175;
+            var estW = menu.offsetWidth || 170;
+            menu.style.position = 'fixed';
+            menu.style.zIndex   = '99999';
+            var spaceBelow = window.innerHeight - rect.bottom;
+            if ( spaceBelow < estH + 12 && rect.top > estH + 12 ) {
+                menu.style.top = Math.max( 10, rect.top - estH - 6 ) + 'px';
+            } else {
+                menu.style.top = Math.min( window.innerHeight - estH - 10, rect.bottom + 6 ) + 'px';
+            }
+            menu.style.left  = Math.max( 10, Math.min( rect.right - estW, window.innerWidth - estW - 10 ) ) + 'px';
+            menu.style.right = 'auto';
+        }
+        function resetFloatingMenu( menu ) {
+            if ( ! menu ) return;
+            menu.style.position = '';
+            menu.style.top      = '';
+            menu.style.left     = '';
+            menu.style.right    = '';
+            menu.style.zIndex   = '';
+        }
         document.addEventListener( 'click', function ( e ) {
             function closeAllDropdowns() {
-                document.querySelectorAll( '.radm-card-dropdown.is-open' ).forEach( function ( d ) { d.classList.remove( 'is-open' ); } );
+                document.querySelectorAll( '.radm-card-dropdown.is-open' ).forEach( function ( d ) {
+                    d.classList.remove( 'is-open' );
+                    resetFloatingMenu( d );
+                } );
                 document.querySelectorAll( '.radm-card-more-btn.is-active' ).forEach( function ( b ) { b.classList.remove( 'is-active' ); } );
             }
 
@@ -1716,6 +1743,7 @@
                 if ( menu && !isOpen ) {
                     menu.classList.add( 'is-open' );
                     moreBtn.classList.add( 'is-active' );
+                    positionFloatingMenu( moreBtn, menu );
                 }
                 return;
             }
@@ -3195,7 +3223,14 @@
 
         // ── 3-Dots Kebab & Actions Click Delegation ─────────────────────
         function closeAllRolesCardDropdowns() {
-            document.querySelectorAll( '.radm-roles-table .radm-card-dropdown.is-open' ).forEach( function ( d ) { d.classList.remove( 'is-open' ); } );
+            document.querySelectorAll( '.radm-roles-table .radm-card-dropdown.is-open' ).forEach( function ( d ) {
+                d.classList.remove( 'is-open' );
+                d.style.position = '';
+                d.style.top = '';
+                d.style.left = '';
+                d.style.right = '';
+                d.style.zIndex = '';
+            } );
             document.querySelectorAll( '.radm-roles-table .radm-card-more-btn.is-active' ).forEach( function ( b ) { b.classList.remove( 'is-active' ); } );
         }
 
@@ -3209,6 +3244,19 @@
                 if ( menu && !isOpen ) {
                     menu.classList.add( 'is-open' );
                     moreBtn.classList.add( 'is-active' );
+                    var rect = moreBtn.getBoundingClientRect();
+                    var estH = menu.offsetHeight || 120;
+                    var estW = menu.offsetWidth || 170;
+                    menu.style.position = 'fixed';
+                    menu.style.zIndex   = '99999';
+                    var spaceBelow = window.innerHeight - rect.bottom;
+                    if ( spaceBelow < estH + 12 && rect.top > estH + 12 ) {
+                        menu.style.top = Math.max( 10, rect.top - estH - 6 ) + 'px';
+                    } else {
+                        menu.style.top = Math.min( window.innerHeight - estH - 10, rect.bottom + 6 ) + 'px';
+                    }
+                    menu.style.left  = Math.max( 10, Math.min( rect.right - estW, window.innerWidth - estW - 10 ) ) + 'px';
+                    menu.style.right = 'auto';
                 }
                 return;
             }
@@ -4507,6 +4555,200 @@
         if (!str) return '';
         return String(str).replace(/"/g, '&quot;');
     }
+
+    /* ── 12-Hour AM/PM Time Helpers & Picker Sync ─────────────────────── */
+    window.radmFormatTime12h = function ( raw ) {
+        var s = String( raw || '' ).trim();
+        if ( ! s ) return '';
+        var m = s.match( /^(\d{1,2})[:\.](\d{2})(?::\d{2})?\s*(AM|PM)?$/i );
+        if ( ! m ) return '';
+        var h = parseInt( m[1], 10 );
+        var min = parseInt( m[2], 10 );
+        if ( isNaN( h ) || isNaN( min ) || min < 0 || min > 59 ) return '';
+        var minStr = ( min < 10 ? '0' : '' ) + min;
+        var ampm = m[3] ? m[3].toUpperCase() : '';
+        if ( ampm ) {
+            if ( h < 1 || h > 12 ) return '';
+            return h + ':' + minStr + ' ' + ampm;
+        }
+        if ( h < 0 || h > 23 ) return '';
+        var period = h >= 12 ? 'PM' : 'AM';
+        var h12 = h % 12;
+        if ( h12 === 0 ) h12 = 12;
+        return h12 + ':' + minStr + ' ' + period;
+    };
+
+    window.radmTime12hToMinutes = function ( raw ) {
+        var t12 = window.radmFormatTime12h( raw );
+        var m = t12.match( /^(\d{1,2}):(\d{2})\s+(AM|PM)$/ );
+        if ( ! m ) return -1;
+        var h = parseInt( m[1], 10 );
+        var min = parseInt( m[2], 10 );
+        if ( m[3] === 'AM' ) {
+            if ( h === 12 ) h = 0;
+        } else if ( h !== 12 ) {
+            h += 12;
+        }
+        return h * 60 + min;
+    };
+
+    window.radmSyncTimePicker12h = function ( el ) {
+        var wrap = el ? el.closest( '.radm-time12-picker' ) : null;
+        if ( ! wrap ) return '';
+        var hEl = wrap.querySelector( '.radm-time12-hour' );
+        var mEl = wrap.querySelector( '.radm-time12-min' );
+        var aEl = wrap.querySelector( '.radm-time12-ampm' );
+        var hid = wrap.querySelector( '.radm-time12-hidden' );
+        var val = ( hEl ? hEl.value : '6' ) + ':' + ( mEl ? mEl.value : '00' ) + ' ' + ( aEl ? aEl.value : 'AM' );
+        if ( hid ) hid.value = val;
+        return val;
+    };
+
+    window.radmSetTimePicker12h = function ( hiddenId, rawVal, fallback ) {
+        var hid = document.getElementById( hiddenId );
+        if ( ! hid ) return;
+        var norm = window.radmFormatTime12h( rawVal ) || window.radmFormatTime12h( fallback || '6:00 AM' ) || '6:00 AM';
+        hid.value = norm;
+        var wrap = hid.closest( '.radm-time12-picker' );
+        if ( ! wrap ) return;
+        var m = norm.match( /^(\d{1,2}):(\d{2})\s+(AM|PM)$/ );
+        if ( ! m ) return;
+        var hEl = wrap.querySelector( '.radm-time12-hour' );
+        var mEl = wrap.querySelector( '.radm-time12-min' );
+        var aEl = wrap.querySelector( '.radm-time12-ampm' );
+        if ( hEl ) hEl.value = String( parseInt( m[1], 10 ) );
+        if ( mEl ) {
+            var hasOpt = Array.prototype.some.call( mEl.options, function ( o ) { return o.value === m[2]; } );
+            if ( ! hasOpt ) {
+                var opt = document.createElement( 'option' );
+                opt.value = m[2];
+                opt.textContent = m[2];
+                mEl.appendChild( opt );
+            }
+            mEl.value = m[2];
+        }
+        if ( aEl ) aEl.value = m[3];
+    };
+
+    window.radmBuildTimePicker12hHtml = function ( roleClass, value, ariaPrefix ) {
+        var norm = window.radmFormatTime12h( value ) || '6:00 AM';
+        var m = norm.match( /^(\d{1,2}):(\d{2})\s+(AM|PM)$/ );
+        var defH = m ? parseInt( m[1], 10 ) : 6;
+        var defMin = m ? m[2] : '00';
+        var defAmpm = m ? m[3] : 'AM';
+        var hOpts = '';
+        for ( var h = 1; h <= 12; h++ ) {
+            hOpts += '<option value="' + h + '"' + ( h === defH ? ' selected' : '' ) + '>' + h + '</option>';
+        }
+        var minValues = [];
+        for ( var i = 0; i < 60; i += 5 ) {
+            minValues.push( ( i < 10 ? '0' : '' ) + i );
+        }
+        if ( minValues.indexOf( defMin ) === -1 ) {
+            minValues.push( defMin );
+            minValues.sort();
+        }
+        var mOpts = '';
+        minValues.forEach( function ( ms ) {
+            mOpts += '<option value="' + ms + '"' + ( ms === defMin ? ' selected' : '' ) + '>' + ms + '</option>';
+        } );
+        var pfx = esc( ariaPrefix || 'Time' );
+        return '<div class="radm-time12-picker ' + esc( roleClass || '' ) + '">'
+            + '<input type="hidden" class="radm-time12-hidden" value="' + esc( norm ) + '" />'
+            + '<select class="radm-select radm-time12-hour" aria-label="' + pfx + ' Hour" onchange="radmSyncTimePicker12h(this)">' + hOpts + '</select>'
+            + '<span class="radm-time12-sep" aria-hidden="true">:</span>'
+            + '<select class="radm-select radm-time12-min" aria-label="' + pfx + ' Minute" onchange="radmSyncTimePicker12h(this)">' + mOpts + '</select>'
+            + '<select class="radm-select radm-time12-ampm" aria-label="' + pfx + ' AM/PM" onchange="radmSyncTimePicker12h(this)">'
+            + '<option value="AM"' + ( defAmpm === 'AM' ? ' selected' : '' ) + '>AM</option>'
+            + '<option value="PM"' + ( defAmpm === 'PM' ? ' selected' : '' ) + '>PM</option>'
+            + '</select>'
+            + '</div>';
+    };
+
+    /* ── Responsive Collapsible Sidebar ───────────────────────────────── */
+    ( function initResponsiveSidebar() {
+        var portal   = document.getElementById( 'radm-portal' ) || document.querySelector( '.radm-portal' );
+        var sidebar  = document.getElementById( 'radm-sidebar' ) || document.querySelector( '.radm-sidebar' );
+        var toggle   = document.getElementById( 'radm-sidebar-toggle' );
+        var closeBtn = document.getElementById( 'radm-sidebar-close' );
+        var backdrop = document.getElementById( 'radm-sidebar-backdrop' );
+        if ( ! portal || ! sidebar || ! toggle ) return;
+
+        var mqDrawer = window.matchMedia( '(max-width: 1120px)' );
+        var STORAGE_KEY = 'radm_sidebar_collapsed';
+
+        function syncSidebarAria() {
+            var isDrawer = mqDrawer.matches;
+            var expanded = isDrawer
+                ? portal.classList.contains( 'is-sidebar-open' )
+                : ! portal.classList.contains( 'is-sidebar-collapsed' );
+            toggle.setAttribute( 'aria-expanded', expanded ? 'true' : 'false' );
+        }
+
+        function closeDrawer() {
+            portal.classList.remove( 'is-sidebar-open' );
+            syncSidebarAria();
+        }
+
+        function applyMode() {
+            if ( mqDrawer.matches ) {
+                portal.classList.remove( 'is-sidebar-collapsed' );
+                portal.classList.remove( 'is-sidebar-open' );
+            } else {
+                portal.classList.remove( 'is-sidebar-open' );
+                if ( localStorage.getItem( STORAGE_KEY ) === '1' ) {
+                    portal.classList.add( 'is-sidebar-collapsed' );
+                } else {
+                    portal.classList.remove( 'is-sidebar-collapsed' );
+                }
+            }
+            syncSidebarAria();
+        }
+
+        applyMode();
+
+        // Ensure active sidebar item or sub-item is scrolled into view on load
+        var activeNav = sidebar.querySelector( '.radm-nav-sub-item.active' ) || sidebar.querySelector( '.radm-nav-item.active' );
+        if ( activeNav && typeof activeNav.scrollIntoView === 'function' ) {
+            requestAnimationFrame( function () {
+                activeNav.scrollIntoView( { block: 'nearest' } );
+            } );
+        }
+        if ( typeof mqDrawer.addEventListener === 'function' ) {
+            mqDrawer.addEventListener( 'change', applyMode );
+        } else if ( typeof mqDrawer.addListener === 'function' ) {
+            mqDrawer.addListener( applyMode );
+        }
+
+        toggle.addEventListener( 'click', function () {
+            if ( mqDrawer.matches ) {
+                portal.classList.toggle( 'is-sidebar-open' );
+            } else {
+                var collapsed = portal.classList.toggle( 'is-sidebar-collapsed' );
+                try {
+                    localStorage.setItem( STORAGE_KEY, collapsed ? '1' : '0' );
+                } catch ( e ) {}
+            }
+            syncSidebarAria();
+        } );
+
+        if ( closeBtn ) {
+            closeBtn.addEventListener( 'click', closeDrawer );
+        }
+        if ( backdrop ) {
+            backdrop.addEventListener( 'click', closeDrawer );
+        }
+        document.addEventListener( 'keydown', function ( e ) {
+            if ( e.key === 'Escape' && mqDrawer.matches && portal.classList.contains( 'is-sidebar-open' ) ) {
+                closeDrawer();
+            }
+        } );
+        sidebar.addEventListener( 'click', function ( e ) {
+            if ( mqDrawer.matches && e.target.closest( 'a' ) ) {
+                closeDrawer();
+            }
+        } );
+    } )();
 
 } )();
 
