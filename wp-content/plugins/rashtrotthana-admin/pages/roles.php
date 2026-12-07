@@ -20,9 +20,10 @@ if ( ! current_user_can( 'manage_options' ) ) {
 }
 
 radm_portal_header( 'Roles & Responsibilities', 'Configure staff roles, custom module access & center restrictions' );
-$all_modules = radm_get_all_modules();
-$all_centers = radm_get_all_centers();
-$all_roles   = radm_get_all_roles();
+$all_modules        = radm_get_all_modules();
+$assignable_modules = radm_get_assignable_modules();
+$all_centers        = radm_get_all_centers();
+$all_roles          = radm_get_all_roles();
 ?>
 
 <!-- ── Tabs Header ── -->
@@ -73,8 +74,8 @@ $all_roles   = radm_get_all_roles();
     </div>
 
     <!-- ── Staff Users & Permissions Table ── -->
-    <div class="radm-card" style="padding: 0; overflow: visible;">
-        <div class="radm-table-responsive" style="overflow: visible; min-height: 280px;">
+    <div class="radm-card radm-card--table" style="padding: 0;">
+        <div class="radm-table-responsive" style="min-height: 280px;">
             <table class="radm-table radm-roles-table">
                 <thead>
                     <tr>
@@ -121,8 +122,8 @@ $all_roles   = radm_get_all_roles();
     </div>
 
     <!-- ── Roles Table ── -->
-    <div class="radm-card" style="padding: 0; overflow: visible;">
-        <div class="radm-table-responsive" style="overflow: visible; min-height: 240px;">
+    <div class="radm-card radm-card--table" style="padding: 0;">
+        <div class="radm-table-responsive" style="min-height: 240px;">
             <table class="radm-table radm-custom-roles-table">
                 <thead>
                     <tr>
@@ -212,11 +213,13 @@ $all_roles   = radm_get_all_roles();
                                 <input type="text" id="radm-ua-mods-search" class="radm-input radm-input--sm" placeholder="Filter modules..." />
                             </div>
                             <div class="radm-tag-options-list" id="radm-ua-mods-options-list">
-                                <?php foreach ( $all_modules as $mod_k => $mod_v ) : ?>
+                                <?php foreach ( $assignable_modules as $mod_k => $mod_v ) : ?>
                                     <label class="radm-tag-opt-row" data-key="<?php echo esc_attr( $mod_k ); ?>">
+                                        <span class="radm-tag-opt-info">
+                                            <span class="radm-tag-opt-title"><?php echo esc_html( $mod_v['label'] ); ?></span>
+                                            <small class="radm-tag-opt-desc"><?php echo esc_html( $mod_v['desc'] ); ?></small>
+                                        </span>
                                         <input type="checkbox" name="radm_ua_mod_check" value="<?php echo esc_attr( $mod_k ); ?>" />
-                                        <span class="radm-tag-opt-title"><?php echo esc_html( $mod_v['label'] ); ?></span>
-                                        <small class="radm-tag-opt-desc"><?php echo esc_html( $mod_v['desc'] ); ?></small>
                                     </label>
                                 <?php endforeach; ?>
                             </div>
@@ -225,7 +228,7 @@ $all_roles   = radm_get_all_roles();
                 </div>
 
                 <!-- ── Restrict by Center Toggle (Bonus Control) ── -->
-                <div class="radm-card" style="padding: 14px 16px; background: #f8fafc; border: 1px solid var(--radm-border); border-radius: 10px; margin: 0;">
+                <div class="radm-card" style="padding: 14px 16px; background: #f8fafc; border: 1px solid var(--radm-border); border-radius: 10px; margin: 0; overflow: visible;">
                     <div style="display: flex; justify-content: space-between; align-items: center;">
                         <div>
                             <strong style="font-size: 13.5px; color: var(--radm-text); display: block;">📍 Restrict by Center</strong>
@@ -244,7 +247,7 @@ $all_roles   = radm_get_all_roles();
                         <label class="radm-label" style="font-weight: 600; font-size: 12.5px; margin-bottom: 6px;">
                             Select Assigned Centers:
                         </label>
-                        <div class="radm-centers-checklist" id="radm-ua-centers-checklist" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; max-height: 160px; overflow-y: auto;">
+                        <div class="radm-centers-checklist" id="radm-ua-centers-checklist" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px;">
                             <?php foreach ( $all_centers as $c ) : ?>
                                 <label class="radm-center-check-pill">
                                     <input type="checkbox" name="radm_ua_center_check" value="<?php echo esc_attr( $c['name'] ); ?>" />
@@ -289,9 +292,10 @@ $all_roles   = radm_get_all_roles();
         </div>
 
         <form id="radm-create-user-form">
-            <div class="radm-modal-body" style="padding: 20px 24px; display: flex; flex-direction: column; gap: 14px;">
+            <input type="hidden" id="radm-cu-role" value="radm_admin" />
+            <div class="radm-modal-body" style="padding: 20px 24px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto;">
                 
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+                <div class="radm-modal-grid-2">
                     <div class="radm-form-group">
                         <label class="radm-label">Full Name <span style="color:#ef4444;">*</span></label>
                         <input type="text" id="radm-cu-name" class="radm-input" placeholder="e.g. Ramesh Kumar" required />
@@ -302,7 +306,7 @@ $all_roles   = radm_get_all_roles();
                     </div>
                 </div>
 
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+                <div class="radm-modal-grid-2">
                     <div class="radm-form-group">
                         <label class="radm-label">Username <span style="color:#ef4444;">*</span></label>
                         <input type="text" id="radm-cu-username" class="radm-input" placeholder="e.g. ramesh_k" required />
@@ -318,15 +322,71 @@ $all_roles   = radm_get_all_roles();
                     </div>
                 </div>
 
-                <div class="radm-form-group">
-                    <label class="radm-label">Staff Role <span style="color:#ef4444;">*</span></label>
-                    <select id="radm-cu-role" class="radm-select" style="width: 100%;">
-                        <?php foreach ( $all_roles as $r_slug => $r_info ) : ?>
-                            <option value="<?php echo esc_attr( $r_slug ); ?>" <?php selected( $r_slug, 'radm_admin' ); ?>>
-                                <?php echo esc_html( $r_info['name'] ); ?> <?php echo ! empty( $r_info['is_system'] ) ? '(System)' : '(Custom)'; ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
+                <!-- ── Module Access Multi-Select Dropdown (Tick to Allow / Untick to Block) ── -->
+                <div class="radm-form-group" id="radm-cu-modules-group">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                        <label class="radm-label" style="font-weight: 600; margin: 0;">
+                            Module Access <span style="color:#ef4444;">*</span>
+                        </label>
+                        <div style="font-size: 12px; display: flex; gap: 8px;">
+                            <button type="button" class="radm-btn-link" id="radm-cu-select-all-mods" style="color: var(--radm-green-primary); font-weight: 600;">Select All</button>
+                            <span style="color: #cbd5e1;">|</span>
+                            <button type="button" class="radm-btn-link" id="radm-cu-clear-all-mods" style="color: #64748b;">Clear</button>
+                        </div>
+                    </div>
+                    <p style="margin: 0 0 8px; font-size: 12.5px; color: var(--radm-text-muted);">
+                        Tick modules to allow access for this user. Unchecked modules will be blocked.
+                    </p>
+                    <div class="radm-tag-multiselect" id="radm-cu-mods-multiselect">
+                        <div class="radm-tag-box" id="radm-cu-mods-tags-container">
+                            <span class="radm-tag-placeholder">Select modules (tick to allow, untick to block)...</span>
+                        </div>
+                        <div class="radm-tag-dropdown" id="radm-cu-mods-dropdown" style="display: none;">
+                            <div class="radm-tag-dropdown-header">
+                                <input type="text" id="radm-cu-mods-search" class="radm-input radm-input--sm" placeholder="Filter modules..." />
+                            </div>
+                            <div class="radm-tag-options-list" id="radm-cu-mods-options-list">
+                                <?php foreach ( $assignable_modules as $mod_k => $mod_v ) : ?>
+                                    <label class="radm-tag-opt-row" data-key="<?php echo esc_attr( $mod_k ); ?>">
+                                        <span class="radm-tag-opt-info">
+                                            <span class="radm-tag-opt-title"><?php echo esc_html( $mod_v['label'] ); ?></span>
+                                            <small class="radm-tag-opt-desc"><?php echo esc_html( $mod_v['desc'] ); ?></small>
+                                        </span>
+                                        <input type="checkbox" name="radm_cu_mod_check" value="<?php echo esc_attr( $mod_k ); ?>" />
+                                    </label>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ── Restrict by Center Toggle ── -->
+                <div class="radm-card" style="padding: 14px 16px; background: #f8fafc; border: 1px solid var(--radm-border); border-radius: 10px; margin: 0; overflow: visible;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <div>
+                            <strong style="font-size: 13.5px; color: var(--radm-text); display: block;">📍 Restrict by Center</strong>
+                            <span style="font-size: 12.5px; color: var(--radm-text-muted);">
+                                Restrict this user to registrations and forms for specific centers.
+                            </span>
+                        </div>
+                        <label class="radm-switch" style="margin: 0; flex-shrink: 0;">
+                            <input type="checkbox" id="radm-cu-restrict-center-toggle" />
+                            <span class="radm-slider"></span>
+                        </label>
+                    </div>
+                    <div id="radm-cu-centers-wrapper" style="display: none; margin-top: 14px; padding-top: 14px; border-top: 1px solid #e2e8f0;">
+                        <label class="radm-label" style="font-weight: 600; font-size: 12.5px; margin-bottom: 6px;">
+                            Select Assigned Centers:
+                        </label>
+                        <div class="radm-centers-checklist" id="radm-cu-centers-checklist" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px;">
+                            <?php foreach ( $all_centers as $c ) : ?>
+                                <label class="radm-center-check-pill">
+                                    <input type="checkbox" name="radm_cu_center_check" value="<?php echo esc_attr( $c['name'] ); ?>" />
+                                    <span><?php echo esc_html( $c['name'] ); ?></span>
+                                </label>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
                 </div>
 
             </div>
@@ -465,7 +525,7 @@ $all_roles   = radm_get_all_roles();
         <form id="radm-create-role-form">
             <div class="radm-modal-body" style="padding: 20px 24px; display: flex; flex-direction: column; gap: 16px;">
                 
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+                <div class="radm-modal-grid-2">
                     <div class="radm-form-group">
                         <label class="radm-label">Role Display Name <span style="color:#ef4444;">*</span></label>
                         <input type="text" id="radm-cr-name" class="radm-input" placeholder="e.g. Camp Coordinator" required />
@@ -478,7 +538,7 @@ $all_roles   = radm_get_all_roles();
 
                 <!-- Attached Access Rights (Modules Checklist) -->
                 <div class="radm-form-group">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; flex-wrap: wrap;">
                         <label class="radm-label" style="margin-bottom: 0; font-weight: 600;">Attach Module Access Rights <span style="color:#ef4444;">*</span></label>
                         <div style="display: flex; gap: 10px;">
                             <button type="button" id="radm-cr-select-all-mods" style="background: none; border: none; color: var(--radm-green-primary); font-size: 12px; font-weight: 600; cursor: pointer; padding: 0;">Select All</button>
@@ -486,11 +546,11 @@ $all_roles   = radm_get_all_roles();
                             <button type="button" id="radm-cr-clear-all-mods" style="background: none; border: none; color: var(--radm-text-muted); font-size: 12px; font-weight: 600; cursor: pointer; padding: 0;">Clear All</button>
                         </div>
                     </div>
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-height: 200px; overflow-y: auto; border: 1px solid var(--radm-border); border-radius: 8px; padding: 12px; background: #fafafa;">
-                        <?php foreach ( $all_modules as $m_k => $m_v ) : ?>
-                            <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; padding: 4px; border-radius: 4px;">
-                                <input type="checkbox" name="radm_cr_mod_check" value="<?php echo esc_attr( $m_k ); ?>" <?php checked( $m_k, 'dashboard' ); ?> />
+                    <div class="radm-modal-grid-2 radm-modules-checklist-grid">
+                        <?php foreach ( $assignable_modules as $m_k => $m_v ) : ?>
+                            <label class="radm-cr-mod-opt">
                                 <span><?php echo esc_html( $m_v['label'] ); ?></span>
+                                <input type="checkbox" name="radm_cr_mod_check" value="<?php echo esc_attr( $m_k ); ?>" <?php checked( $m_k, 'dashboard' ); ?> />
                             </label>
                         <?php endforeach; ?>
                     </div>

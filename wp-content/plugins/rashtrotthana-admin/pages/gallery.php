@@ -84,7 +84,7 @@ radm_portal_header( 'Gallery', 'Create and manage event-wise photo galleries dis
             <div class="radm-modal-body" style="max-height: 74vh; overflow-y: auto;">
 
                 <!-- Event Name & Event Date (Only Gallery Metadata Fields) -->
-                <div style="display: grid; grid-template-columns: 1.4fr 1fr; gap: 14px; margin-bottom: 18px;">
+                <div class="radm-modal-grid-event">
                     <div class="radm-form-group">
                         <label class="radm-label" for="radm-gevent-name">Event Name <span style="color:#ef4444;">*</span></label>
                         <input type="text" id="radm-gevent-name" name="event_name" class="radm-input"

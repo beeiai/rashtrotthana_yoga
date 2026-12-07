@@ -4,14 +4,11 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 function ry_ongoing_events_shortcode() {
     $now_date = current_time( 'Y-m-d' );
     
-    // Query active events where registration end date has not passed
+    // Query active events across both CPT slugs where registration end date has not passed
     $events = get_posts( [
-        'post_type'      => 'event',
+        'post_type'      => [ 'event', 'rs_event' ],
         'post_status'    => 'publish',
         'numberposts'    => -1,
-        'orderby'        => 'meta_value',
-        'meta_key'       => '_ry_event_date',
-        'order'          => 'ASC',
         'meta_query'     => [
             'relation' => 'AND',
             [
@@ -39,6 +36,24 @@ function ry_ongoing_events_shortcode() {
             ]
         ]
     ] );
+
+    if ( ! empty( $events ) ) {
+        usort( $events, function ( $a, $b ) {
+            $da = get_post_meta( $a->ID, '_ry_event_date', true ) ?: get_post_meta( $a->ID, 'event_date', true ) ?: $a->post_date;
+            $db = get_post_meta( $b->ID, '_ry_event_date', true ) ?: get_post_meta( $b->ID, 'event_date', true ) ?: $b->post_date;
+            return strcmp( (string) $da, (string) $db );
+        } );
+    }
+
+    $center_title_map = [];
+    $all_center_posts = get_posts( [
+        'post_type'      => [ 'rs_center', 'center' ],
+        'post_status'    => 'publish',
+        'posts_per_page' => -1,
+    ] );
+    foreach ( $all_center_posts as $cp ) {
+        $center_title_map[ $cp->post_name ] = $cp->post_title;
+    }
 
     if ( empty( $events ) ) {
         return '<div style="padding:40px;text-align:center;background:#f8fafc;border-radius:12px;border:1px solid #e2e8f0;margin:40px 0;">
@@ -158,7 +173,10 @@ function ry_ongoing_events_shortcode() {
             </thead>
             <tbody>
                 <?php foreach ( $events as $event ) : 
-                    $event_date    = get_post_meta( $event->ID, '_ry_event_date', true );
+                    $event_date    = get_post_meta( $event->ID, '_ry_event_date', true ) ?: get_post_meta( $event->ID, 'event_date', true );
+                    if ( preg_match( '/^(\d{4})(\d{2})(\d{2})$/', (string) $event_date, $dm ) ) {
+                        $event_date = $dm[1] . '-' . $dm[2] . '-' . $dm[3];
+                    }
                     $reg_last_date = get_post_meta( $event->ID, '_ry_reg_last_date', true );
                     $centers       = get_post_meta( $event->ID, '_ry_event_centers', true );
                     $reg_cfg       = function_exists( 'radm_get_event_registration_settings' )
@@ -169,8 +187,16 @@ function ry_ongoing_events_shortcode() {
                                      ];
                     $is_external   = ( $reg_cfg['registration_type'] === 'external' && ! empty( $reg_cfg['registration_link'] ) );
                     
-                    $center_names = is_array( $centers ) ? array_map('ucwords', array_map('str_replace', array_fill(0, count($centers), '-'), array_fill(0, count($centers), ' '), $centers)) : [];
-                    $center_text  = !empty( $center_names ) ? implode(', ', $center_names) : 'Multiple Centers';
+                    $center_names = [];
+                    if ( is_array( $centers ) ) {
+                        foreach ( $centers as $cs ) {
+                            $center_names[] = $center_title_map[ $cs ] ?? ucwords( str_replace( '-', ' ', (string) $cs ) );
+                        }
+                    }
+                    $venue_fallback = get_post_meta( $event->ID, '_ry_event_venue', true )
+                        ?: ( get_post_meta( $event->ID, '_ry_venue', true )
+                        ?: get_post_meta( $event->ID, 'event_venue_custom', true ) );
+                    $center_text  = ! empty( $center_names ) ? implode( ', ', $center_names ) : ( $venue_fallback ?: 'Multiple Centers' );
                     
                     $link_url    = $is_external ? esc_url( $reg_cfg['registration_link'] ) : esc_url( home_url( '/events/' ) );
                     $link_target = $is_external ? '_blank' : '_self';

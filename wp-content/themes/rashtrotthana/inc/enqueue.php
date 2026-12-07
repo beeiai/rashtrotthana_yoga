@@ -12,11 +12,12 @@ if ( ! function_exists( 'rashtrotthana_enqueue_assets' ) ) :
 function rashtrotthana_enqueue_assets() {
 
     // ── Global Styles ─────────────────────────────────────────────────────────
+    $main_css_path = get_stylesheet_directory() . '/style.css';
     wp_enqueue_style(
         'rashtrotthana-style',
         get_stylesheet_uri(),
         array(),
-        '1.2.0'
+        file_exists( $main_css_path ) ? (string) filemtime( $main_css_path ) : '1.2.1'
     );
 
     wp_enqueue_style(

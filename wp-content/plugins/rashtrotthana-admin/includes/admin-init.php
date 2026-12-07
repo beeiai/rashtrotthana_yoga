@@ -55,12 +55,17 @@ function radm_create_roles(): void {
                 $modules = $role_data['modules'] ?? [ 'dashboard' ];
                 $caps = [
                     'read'         => true,
-                    'upload_files' => in_array( 'gallery', $modules, true ),
+                    'upload_files' => (
+                        in_array( 'gallery', $modules, true )
+                        || in_array( 'pages', $modules, true )
+                        || in_array( 'centers', $modules, true )
+                        || in_array( 'news', $modules, true )
+                    ),
                 ];
                 if ( in_array( 'registrations', $modules, true ) || in_array( 'form-groups', $modules, true ) ) {
                     $caps['manage_ry_registrations'] = true;
                 }
-                if ( in_array( 'pages', $modules, true ) ) {
+                if ( in_array( 'pages', $modules, true ) || in_array( 'news', $modules, true ) || in_array( 'centers', $modules, true ) ) {
                     $caps['edit_posts'] = true;
                     $caps['edit_pages'] = true;
                     $caps['edit_others_posts'] = true;
@@ -91,7 +96,9 @@ function radm_get_page_module_map(): array {
         'radm-gallery'       => 'gallery',
         'radm-form-groups'   => 'form-groups',
         'radm-whatsapp'      => 'whatsapp',
+        'radm-centers'       => 'centers',
         'radm-pages'         => 'pages',
+        'radm-news'          => 'news',
         'radm-roles'         => 'roles',
         'radm-settings'      => 'settings',
     ];
@@ -113,8 +120,10 @@ function radm_register_menu(): void {
         [ 'radm-gallery',       'Gallery',                  'gallery',       'radm_page_gallery'       ],
         [ 'radm-form-groups',   'Form Groups',              'form-groups',   'radm_page_form_groups'   ],
         [ 'radm-whatsapp',      'WhatsApp (WATI)',          'whatsapp',      'radm_page_whatsapp'      ],
-        [ 'radm-pages',         'Content Pages',            'pages',         'radm_page_pages'         ],
         [ 'radm-roles',         'Roles & Responsibilities', 'roles',         'radm_page_roles'         ],
+        [ 'radm-centers',       'Centers',                  'centers',       'radm_page_centers'       ],
+        [ 'radm-pages',         'Content Pages',            'pages',         'radm_page_pages'         ],
+        [ 'radm-news',          'News & Updates',           'news',          'radm_page_news'          ],
         [ 'radm-settings',      'Settings',                 'settings',      'radm_page_settings'      ],
     ];
 
@@ -168,18 +177,42 @@ function radm_enforce_portal_access(): void {
     if ( wp_doing_ajax() || ( defined( 'DOING_CRON' ) && DOING_CRON ) || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
         return;
     }
-    if ( ! is_user_logged_in() || current_user_can( 'manage_options' ) ) {
+    if ( ! is_user_logged_in() ) {
         return;
     }
 
     global $pagenow;
+    $current_page = sanitize_key( $_GET['page'] ?? '' );
+
+    // Redirect legacy Content Pages sections ('centers', 'news') to their standalone modules
+    if ( $pagenow === 'admin.php' && $current_page === 'radm-pages' ) {
+        $req_sec = sanitize_key( $_GET['section'] ?? '' );
+        if ( $req_sec === 'centers' ) {
+            if ( ! current_user_can( 'manage_options' ) && ! radm_user_can_access_module( 'centers' ) ) {
+                radm_require_module_access( 'centers' );
+            }
+            wp_safe_redirect( admin_url( 'admin.php?page=radm-centers' ) );
+            exit;
+        }
+        if ( $req_sec === 'news' ) {
+            if ( ! current_user_can( 'manage_options' ) && ! radm_user_can_access_module( 'news' ) ) {
+                radm_require_module_access( 'news' );
+            }
+            wp_safe_redirect( admin_url( 'admin.php?page=radm-news' ) );
+            exit;
+        }
+    }
+
+    if ( current_user_can( 'manage_options' ) ) {
+        return;
+    }
+
     $allowed_wp_scripts = [ 'admin-ajax.php', 'admin-post.php', 'async-upload.php' ];
     if ( in_array( $pagenow, $allowed_wp_scripts, true ) ) {
         return;
     }
 
-    $page_map     = radm_get_page_module_map();
-    $current_page = sanitize_key( $_GET['page'] ?? '' );
+    $page_map = radm_get_page_module_map();
 
     if ( $pagenow === 'admin.php' && $current_page !== '' ) {
         if ( isset( $page_map[ $current_page ] ) ) {
@@ -259,17 +292,20 @@ function radm_enqueue_assets( string $hook ): void {
         [],
         null
     );
+    $radm_css_ver = file_exists( RADM_PLUGIN_DIR . 'assets/css/admin-portal.css' ) ? (string) filemtime( RADM_PLUGIN_DIR . 'assets/css/admin-portal.css' ) : RADM_VERSION;
+    $radm_js_ver  = file_exists( RADM_PLUGIN_DIR . 'assets/js/admin-portal.js' ) ? (string) filemtime( RADM_PLUGIN_DIR . 'assets/js/admin-portal.js' ) : RADM_VERSION;
+
     wp_enqueue_style(
         'radm-portal',
         RADM_PLUGIN_URL . 'assets/css/admin-portal.css',
         [ 'radm-inter-font' ],
-        RADM_VERSION
+        $radm_css_ver
     );
     wp_enqueue_script(
         'radm-portal',
         RADM_PLUGIN_URL . 'assets/js/admin-portal.js',
         [ 'jquery' ],
-        RADM_VERSION,
+        $radm_js_ver,
         true
     );
     wp_localize_script( 'radm-portal', 'RADMConfig', [
@@ -294,7 +330,9 @@ add_filter( 'admin_body_class', 'radm_body_class' );
 // ── Page Callbacks (defense-in-depth module checks) ───────────────────────────
 function radm_page_dashboard():     void { radm_require_module_access( 'dashboard' );     require RADM_PLUGIN_DIR . 'pages/dashboard.php';     }
 function radm_page_registrations(): void { radm_require_module_access( 'registrations' ); require RADM_PLUGIN_DIR . 'pages/registrations.php'; }
+function radm_page_centers():       void { radm_require_module_access( 'centers' ); $radm_standalone_section = 'centers'; require RADM_PLUGIN_DIR . 'pages/pages.php'; }
 function radm_page_pages():         void { radm_require_module_access( 'pages' );         require RADM_PLUGIN_DIR . 'pages/pages.php';         }
+function radm_page_news():          void { radm_require_module_access( 'news' ); $radm_standalone_section = 'news'; require RADM_PLUGIN_DIR . 'pages/pages.php'; }
 function radm_page_gallery():       void { radm_require_module_access( 'gallery' );       require RADM_PLUGIN_DIR . 'pages/gallery.php';       }
 function radm_page_form_groups():   void { radm_require_module_access( 'form-groups' );   require RADM_PLUGIN_DIR . 'pages/form-groups.php';   }
 function radm_page_whatsapp():      void { radm_require_module_access( 'whatsapp' );      require RADM_PLUGIN_DIR . 'pages/whatsapp.php';      }
